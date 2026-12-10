@@ -19,7 +19,7 @@
       <div id="ui-overlay" class="ui-overlay">
         <header class="hud-header">
           <div class="hud-brand">
-            <span class="hud-eyebrow">ARCHIVE // 001</span>
+            <span id="epoch-eyebrow" class="hud-eyebrow">EPOCH I // 2600 BCE</span>
             <h1 class="hud-title">ITIHASA</h1>
           </div>
           <div class="hud-telemetry" aria-live="polite">
@@ -34,39 +34,21 @@
           </div>
         </header>
 
-        <main id="scroll-container" class="scroll-container">
-          <section class="chapter" data-chapter="01">
-            <div class="chapter-inner">
-              <p class="chapter-index">CHAPTER 01 // FOUNDATION</p>
-              <h2 class="chapter-heading">Obsidian &amp; Sandstone</h2>
-              <p class="chapter-copy">
-                Spatial engine initialized. Smooth scroll orchestration and post-processing pipeline active.
-              </p>
-            </div>
-          </section>
-          <section class="chapter" data-chapter="02">
-            <div class="chapter-inner">
-              <p class="chapter-index">CHAPTER 02 // GEOMETRY</p>
-              <h2 class="chapter-heading">Blueprint Meridians</h2>
-              <p class="chapter-copy">
-                Scroll progress drives synchronized camera trajectories and architectural strata.
-              </p>
-            </div>
-          </section>
-          <section class="chapter" data-chapter="03">
-            <div class="chapter-inner">
-              <p class="chapter-index">CHAPTER 03 // HORIZON</p>
-              <h2 class="chapter-heading">Antique Gold &amp; Light</h2>
-              <p class="chapter-copy">
-                Bloom and vignette passes frame the spatial monograph across high-DPI viewports.
-              </p>
-            </div>
-          </section>
-        </main>
+        <aside id="artifact-panel" class="artifact-panel" hidden aria-live="polite">
+          <p id="artifact-period" class="artifact-period"></p>
+          <h2 id="artifact-name" class="artifact-name"></h2>
+          <p id="artifact-material" class="artifact-meta"></p>
+          <p id="artifact-inscription" class="artifact-meta"></p>
+          <p id="artifact-description" class="artifact-description"></p>
+          <button id="artifact-exit" class="artifact-exit" type="button">
+            RETURN TO CORRIDOR [ESC]
+          </button>
+        </aside>
+
+        <main id="scroll-container" class="scroll-container"></main>
       </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
-

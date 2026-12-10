@@ -1,7 +1,14 @@
 import './styles/main.css';
-import { Engine, ScrollManager } from './core';
-import { queryHudElements } from './ui';
-import { MonolithScene } from './world';
+import * as THREE from 'three';
+import { Engine, ScrollManager, SplineCamera } from './core';
+import { EPOCHS, getEpochAtProgress } from './data';
+import {
+  hideArtifactPanel,
+  queryHudElements,
+  renderEpochChapters,
+  showArtifactPanel,
+} from './ui';
+import { Chambers } from './world';
 
 function bootstrap(): void {
   const canvas = document.getElementById('itihasa-canvas');
@@ -22,33 +29,110 @@ function bootstrap(): void {
     },
   });
 
+  const chambers = new Chambers(engine.scene);
+  const splineCamera = new SplineCamera({
+    camera: engine.camera,
+  });
+
   const scrollManager = new ScrollManager({
     onScroll: ({ progress }) => {
+      splineCamera.setProgress(progress);
+
       if (hud.scrollReadout) {
         hud.scrollReadout.textContent = progress.toFixed(2);
+      }
+      if (hud.epochEyebrow) {
+        const activeEpoch = getEpochAtProgress(progress);
+        hud.epochEyebrow.textContent = `EPOCH ${activeEpoch.numeral} // ${activeEpoch.era}`;
       }
     },
   });
 
-  const world = new MonolithScene(engine.scene);
+  const beginInspection = (artifactId: string): void => {
+    const handle = chambers.getArtifactHandle(artifactId);
+    if (!handle) {
+      return;
+    }
+    const worldPos = handle.getWorldPosition();
+    splineCamera.inspectArtifact(handle.spec, worldPos);
+    chambers.setActiveArtifact(handle.spec.id);
+    scrollManager.stop();
+    showArtifactPanel(hud, handle.spec);
+  };
 
-  // Subtle chapter scroll triggers via GSAP ScrollTrigger
-  const chapters = document.querySelectorAll<HTMLElement>('.chapter');
-  for (const chapter of chapters) {
-    scrollManager.createScrollTrigger({
-      trigger: chapter,
-      start: 'top 75%',
-      end: 'bottom 25%',
-      toggleClass: 'is-active',
-    });
+  const endInspection = (): void => {
+    if (!splineCamera.isInspecting) {
+      return;
+    }
+    splineCamera.exitInspection();
+    chambers.setActiveArtifact(null);
+    scrollManager.start();
+    hideArtifactPanel(hud);
+  };
+
+  if (hud.scrollContainer) {
+    const sections = renderEpochChapters(
+      hud.scrollContainer,
+      EPOCHS,
+      beginInspection
+    );
+    scrollManager.refresh();
+
+    for (const section of sections) {
+      scrollManager.createScrollTrigger({
+        trigger: section,
+        start: 'top 70%',
+        end: 'bottom 30%',
+        toggleClass: 'is-active',
+      });
+    }
   }
 
-  engine.onFrame((_delta, elapsed) => {
-    const progress = scrollManager.progress;
-    world.update(elapsed, progress);
-    engine.camera.position.z = 9 - progress * 3.5;
-    engine.camera.position.y = 1.6 + progress * 1.4;
-    engine.camera.lookAt(0, 1.5, 0);
+  hud.artifactExit?.addEventListener('click', endInspection);
+
+  const ndc = new THREE.Vector2();
+
+  const updatePointerNdc = (event: PointerEvent): void => {
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    ndc.x = (event.clientX / w) * 2 - 1;
+    ndc.y = -((event.clientY / h) * 2 - 1);
+  };
+
+  const handlePointerMove = (event: PointerEvent): void => {
+    updatePointerNdc(event);
+    const hit = chambers.raycastArtifact(ndc, engine.camera);
+    chambers.setHoveredArtifact(hit ? hit.spec.id : null);
+    canvas.style.cursor = hit ? 'pointer' : 'default';
+  };
+
+  const handleCanvasClick = (event: MouseEvent): void => {
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    ndc.x = (event.clientX / w) * 2 - 1;
+    ndc.y = -((event.clientY / h) * 2 - 1);
+
+    const hit = chambers.raycastArtifact(ndc, engine.camera);
+    if (hit) {
+      beginInspection(hit.spec.id);
+    } else if (splineCamera.isInspecting) {
+      endInspection();
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      endInspection();
+    }
+  };
+
+  window.addEventListener('pointermove', handlePointerMove, { passive: true });
+  canvas.addEventListener('click', handleCanvasClick);
+  window.addEventListener('keydown', handleKeyDown);
+
+  engine.onFrame((delta, elapsed) => {
+    splineCamera.update(delta);
+    chambers.update(delta, elapsed, scrollManager.velocity);
   });
 
   engine.start();
@@ -56,7 +140,12 @@ function bootstrap(): void {
   window.addEventListener(
     'beforeunload',
     () => {
-      world.dispose();
+      window.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('click', handleCanvasClick);
+      window.removeEventListener('keydown', handleKeyDown);
+      hud.artifactExit?.removeEventListener('click', endInspection);
+      chambers.dispose();
+      splineCamera.dispose();
       scrollManager.dispose();
       engine.dispose();
     },
@@ -65,4 +154,3 @@ function bootstrap(): void {
 }
 
 bootstrap();
-
