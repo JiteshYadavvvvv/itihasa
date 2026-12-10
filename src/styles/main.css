@@ -98,9 +98,32 @@ html.lenis body {
 
 .hud-telemetry {
   display: flex;
+  align-items: center;
   gap: var(--space-6);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+.audio-toggle {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.14em;
+  color: var(--text-primary);
+  background: rgba(7, 7, 9, 0.78);
+  border: 1px solid var(--border-hairline);
+  padding: var(--space-2) var(--space-3);
+  transition: border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.audio-toggle:hover,
+.audio-toggle[aria-pressed='true'] {
+  border-color: var(--accent-technical);
+  color: var(--accent-technical);
+  background: rgba(76, 201, 240, 0.1);
 }
 
 .telemetry-item {

@@ -4,6 +4,7 @@ export interface HudElements {
   epochEyebrow: HTMLElement | null;
   fpsReadout: HTMLElement | null;
   scrollReadout: HTMLElement | null;
+  audioToggle: HTMLButtonElement | null;
   scrollContainer: HTMLElement | null;
   artifactPanel: HTMLElement | null;
   artifactPeriod: HTMLElement | null;
@@ -16,10 +17,12 @@ export interface HudElements {
 
 export function queryHudElements(): HudElements {
   const exitBtn = document.getElementById('artifact-exit');
+  const audioBtn = document.getElementById('audio-toggle');
   return {
     epochEyebrow: document.getElementById('epoch-eyebrow'),
     fpsReadout: document.getElementById('fps-readout'),
     scrollReadout: document.getElementById('scroll-readout'),
+    audioToggle: audioBtn instanceof HTMLButtonElement ? audioBtn : null,
     scrollContainer: document.getElementById('scroll-container'),
     artifactPanel: document.getElementById('artifact-panel'),
     artifactPeriod: document.getElementById('artifact-period'),

@@ -1,5 +1,6 @@
 import './styles/main.css';
 import * as THREE from 'three';
+import { SpatialAudioDirector, type AudioUnlockState } from './audio';
 import { Engine, ScrollManager, SplineCamera } from './core';
 import { EPOCHS, getEpochAtProgress } from './data';
 import {
@@ -33,6 +34,31 @@ function bootstrap(): void {
   const splineCamera = new SplineCamera({
     camera: engine.camera,
   });
+
+  const syncAudioButton = (state: AudioUnlockState): void => {
+    if (!hud.audioToggle) {
+      return;
+    }
+    const labels: Record<AudioUnlockState, string> = {
+      locked: 'AUDIO // UNLOCK',
+      unlocked: 'AUDIO // ON',
+      muted: 'AUDIO // MUTED',
+      disposed: 'AUDIO // OFF',
+    };
+    hud.audioToggle.textContent = labels[state];
+    hud.audioToggle.setAttribute('aria-pressed', String(state === 'unlocked'));
+  };
+
+  const audio = new SpatialAudioDirector({
+    masterVolume: 0.55,
+    autoUnlockOnGesture: true,
+    onStateChange: syncAudioButton,
+  });
+
+  const handleAudioToggle = (): void => {
+    void audio.toggle();
+  };
+  hud.audioToggle?.addEventListener('click', handleAudioToggle);
 
   const scrollManager = new ScrollManager({
     onScroll: ({ progress }) => {
@@ -91,6 +117,7 @@ function bootstrap(): void {
   hud.artifactExit?.addEventListener('click', endInspection);
 
   const ndc = new THREE.Vector2();
+  let lastHoveredId: string | null = null;
 
   const updatePointerNdc = (event: PointerEvent): void => {
     const w = window.innerWidth || 1;
@@ -102,8 +129,15 @@ function bootstrap(): void {
   const handlePointerMove = (event: PointerEvent): void => {
     updatePointerNdc(event);
     const hit = chambers.raycastArtifact(ndc, engine.camera);
-    chambers.setHoveredArtifact(hit ? hit.spec.id : null);
+    const hoveredId = hit ? hit.spec.id : null;
+    chambers.setHoveredArtifact(hoveredId);
     canvas.style.cursor = hit ? 'pointer' : 'default';
+
+    if (hit && hoveredId !== lastHoveredId) {
+      const epochIndex = EPOCHS.indexOf(hit.epoch);
+      audio.triggerArtifactBell(hit.getWorldPosition(), Math.max(epochIndex, 0));
+    }
+    lastHoveredId = hoveredId;
   };
 
   const handleCanvasClick = (event: MouseEvent): void => {
@@ -138,6 +172,7 @@ function bootstrap(): void {
       scrollManager.velocity,
       engine.camera.position.z
     );
+    audio.update(engine.camera, scrollManager.velocity);
   });
 
   engine.start();
@@ -149,6 +184,8 @@ function bootstrap(): void {
       canvas.removeEventListener('click', handleCanvasClick);
       window.removeEventListener('keydown', handleKeyDown);
       hud.artifactExit?.removeEventListener('click', endInspection);
+      hud.audioToggle?.removeEventListener('click', handleAudioToggle);
+      audio.dispose();
       chambers.dispose();
       splineCamera.dispose();
       scrollManager.dispose();
