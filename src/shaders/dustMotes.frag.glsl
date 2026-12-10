@@ -1,4 +1,4 @@
-uniform vec3 uGoldColor;
+uniform vec3 uDustColor;
 uniform vec3 uAccentColor;
 
 varying float vAlpha;
@@ -12,12 +12,10 @@ void main() {
   }
 
   float core = 1.0 - smoothstep(0.0, 0.5, r);
-  float halo = pow(core, 2.2);
+  float soft = pow(core, 1.8);
 
-  // Mostly antique gold motes with occasional faint blueprint motes
-  float accentMix = step(0.86, fract(vPhase * 3.17));
-  vec3 color = mix(uGoldColor, uAccentColor, accentMix * 0.65);
+  float accentMix = step(0.88, fract(vPhase * 3.17));
+  vec3 color = mix(uDustColor, uAccentColor, accentMix * 0.45);
 
-  gl_FragColor = vec4(color, halo * vAlpha * 0.78);
+  gl_FragColor = vec4(color, soft * vAlpha * 0.28);
 }
-

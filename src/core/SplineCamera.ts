@@ -31,7 +31,6 @@ function buildDefaultPositionPoints(epochs: readonly EpochSpec[]): THREE.Vector3
   epochs.forEach((epoch, idx) => {
     const swayX = idx % 2 === 0 ? -1.15 : 1.15;
     const heightY = 1.9 + (idx % 3) * 0.25;
-    // Approach & hero framing inside each chamber
     points.push(new THREE.Vector3(swayX * 0.45, heightY + 0.15, epoch.chamberZ + 4.8));
     points.push(new THREE.Vector3(swayX, heightY, epoch.chamberZ + 2.2));
   });
@@ -65,10 +64,6 @@ function buildDefaultLookAtPoints(epochs: readonly EpochSpec[]): THREE.Vector3[]
   return points;
 }
 
-/**
- * Scroll-driven CatmullRomCurve3 camera rig with frame-rate-independent damping,
- * pointer parallax, and smooth camera takeover/return for artifact inspection.
- */
 export class SplineCamera {
   public readonly camera: THREE.PerspectiveCamera;
   public readonly positionCurve: THREE.CatmullRomCurve3;
@@ -201,12 +196,10 @@ export class SplineCamera {
     const targetTakeover = this.inspectionTarget ? 1 : 0;
     this.takeoverWeight = THREE.MathUtils.lerp(this.takeoverWeight, targetTakeover, kAlpha);
 
-    // Evaluate spline at damped scroll progress
     const u = THREE.MathUtils.clamp(this.smoothedProgress, 0, 1);
     this.positionCurve.getPointAt(u, this.splinePosScratch);
     this.lookAtCurve.getPointAt(u, this.splineLookScratch);
 
-    // Compute camera-relative parallax basis along the spline
     this.forwardScratch
       .subVectors(this.splineLookScratch, this.splinePosScratch)
       .normalize();
@@ -222,7 +215,6 @@ export class SplineCamera {
     this.splineLookScratch.y += offsetY * 0.25;
 
     if (this.inspectionTarget) {
-      // Subtle micro-parallax even when inspecting
       const inspectScale = this.reducedMotion ? 0 : 1;
       const inspectParallaxX = this.pointerSmoothed.x * 0.16 * inspectScale;
       const inspectParallaxY = this.pointerSmoothed.y * 0.1 * inspectScale;

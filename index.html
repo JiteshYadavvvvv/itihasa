@@ -3,12 +3,46 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#070709" />
-    <title>ITIHASA — Architectural &amp; Historical Monograph</title>
+    <meta name="theme-color" content="#F5F1E8" />
+    <title>ITIHASA — Five Millennia of Indian Architecture &amp; Material Memory</title>
+    <meta
+      name="description"
+      content="An interactive spatial gallery and architectural monograph tracing five millennia of Indian history—from Mohenjo-daro to the modern Republic."
+    />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ITIHASA" />
+    <meta property="og:url" content="https://itihasaa.vercel.app/" />
+    <meta
+      property="og:title"
+      content="ITIHASA — Five Millennia of Indian Architecture &amp; Material Memory"
+    />
+    <meta
+      property="og:description"
+      content="An interactive spatial gallery and architectural monograph tracing five millennia of Indian history—from Mohenjo-daro to the modern Republic."
+    />
+    <meta property="og:image" content="https://itihasaa.vercel.app/icons/apple-touch-icon.png" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="ITIHASA — Five Millennia of Indian Architecture &amp; Material Memory"
+    />
+    <meta
+      name="twitter:description"
+      content="A museum-grade spatial gallery and editorial monograph across five eras of Indian history."
+    />
+
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -18,7 +52,7 @@
 
       <section id="preloader-gate" class="preloader-gate" aria-label="ITIHASA Entry Gate">
         <div class="preloader-card">
-          <p class="preloader-eyebrow">ARCHIVAL SPATIAL MONOGRAPH // I–V</p>
+          <p class="preloader-eyebrow">MONOGRAPH &amp; SPATIAL GALLERY · I–V</p>
           <h1 class="preloader-title">ITIHASA</h1>
           <p class="preloader-subtitle">
             Five Millennia of Indian Architecture, Science &amp; Material Memory
@@ -27,10 +61,20 @@
             <div class="preloader-progress-fill"></div>
           </div>
           <div class="preloader-actions">
-            <button type="button" class="preloader-btn preloader-btn-primary" data-enter="sound">
+            <button
+              type="button"
+              class="preloader-btn preloader-btn-primary"
+              data-enter="sound"
+              data-cursor="OPEN"
+            >
               ENTER WITH SOUND
             </button>
-            <button type="button" class="preloader-btn preloader-btn-secondary" data-enter="silent">
+            <button
+              type="button"
+              class="preloader-btn preloader-btn-secondary"
+              data-enter="silent"
+              data-cursor="OPEN"
+            >
               ENTER SILENT
             </button>
           </div>
@@ -40,26 +84,21 @@
       <div id="ui-overlay" class="ui-overlay">
         <header class="hud-header">
           <div class="hud-brand">
-            <span id="epoch-eyebrow" class="hud-eyebrow">EPOCH I // 2600 BCE</span>
+            <span id="epoch-eyebrow" class="hud-eyebrow">EPOCH I · 2600 BCE</span>
             <h1 class="hud-title">ITIHASA</h1>
           </div>
 
-          <div class="hud-telemetry" aria-live="polite">
-            <span class="telemetry-item">
-              <span class="telemetry-label">YEAR</span>
-              <span id="year-readout" class="telemetry-value">2600 BCE</span>
-            </span>
-            <button id="audio-toggle" class="audio-toggle" type="button" aria-pressed="false">
-              AUDIO // UNLOCK
+          <div class="hud-meta" aria-live="polite">
+            <span id="year-readout" class="hud-year">2600 BCE</span>
+            <button
+              id="audio-toggle"
+              class="audio-toggle"
+              type="button"
+              aria-pressed="false"
+              data-cursor="OPEN"
+            >
+              SOUND · OFF
             </button>
-            <span class="telemetry-item">
-              <span class="telemetry-label">FPS</span>
-              <span id="fps-readout" class="telemetry-value">--</span>
-            </span>
-            <span class="telemetry-item">
-              <span class="telemetry-label">SCROLL</span>
-              <span id="scroll-readout" class="telemetry-value">0.00</span>
-            </span>
           </div>
         </header>
 
@@ -72,8 +111,14 @@
           <p id="artifact-material" class="artifact-meta"></p>
           <p id="artifact-inscription" class="artifact-meta"></p>
           <p id="artifact-description" class="artifact-description"></p>
-          <button id="artifact-exit" class="artifact-exit" type="button">
-            RETURN TO CORRIDOR [ESC]
+          <p id="artifact-essay" class="artifact-essay"></p>
+          <button
+            id="artifact-exit"
+            class="artifact-exit"
+            type="button"
+            data-cursor="OPEN"
+          >
+            RETURN TO GALLERY [ESC]
           </button>
         </aside>
 

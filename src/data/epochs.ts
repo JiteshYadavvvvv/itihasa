@@ -12,20 +12,17 @@ export interface ArtifactSpec {
   material: string;
   inscription: string;
   description: string;
-  /** Position relative to the chamber center */
+  essay: string;
   localPosition: readonly [number, number, number];
-  /** Camera offset from artifact world position when inspecting */
   inspectOffset: readonly [number, number, number];
-  /** Look-at target offset from artifact world position when inspecting */
   inspectLookOffset: readonly [number, number, number];
 }
 
 export interface EpochPalette {
-  primary: number;
-  secondary: number;
+  stone: number;
+  plaster: number;
   accent: number;
-  light: number;
-  fog: number;
+  shadowTint: number;
 }
 
 export interface EpochSpec {
@@ -36,9 +33,7 @@ export interface EpochSpec {
   subtitle: string;
   architectureSummary: string;
   description: string;
-  /** Z-coordinate of the chamber center along the longitudinal axis */
   chamberZ: number;
-  /** Normalized scroll range [0..1] */
   scrollRange: readonly [number, number];
   palette: EpochPalette;
   artifact: ArtifactSpec;
@@ -53,59 +48,61 @@ export const EPOCHS: readonly EpochSpec[] = [
     era: '2600 BCE',
     title: 'Indus Valley',
     subtitle: 'Mohenjo-daro Stepwell & Steatite Precision',
-    architectureSummary: 'Baked-brick Great Bath terraces, axial drainage channels & sunken stepwell geometry',
+    architectureSummary: 'Kiln-fired terracotta brick terraces, axial drainage channels, and sunken bath plinths',
     description:
       'Orthogonal urban grids, kilned brick cisterns, and hydraulic engineering laid the earliest geometric grammar of the subcontinent.',
     chamberZ: 0,
     scrollRange: [0.0, 0.2],
     palette: {
-      primary: 0xb97d4b,
-      secondary: 0x6e472b,
-      accent: 0x4cc9f0,
-      light: 0xe6b86a,
-      fog: 0x070709,
+      stone: 0xd9cbb8,
+      plaster: 0xeae4d7,
+      accent: 0xb84a27,
+      shadowTint: 0xc2b29c,
     },
     artifact: {
       id: 'pashupati-seal',
       name: 'Pashupati Seal',
-      period: 'c. 2500–2400 BCE // Mohenjo-daro',
+      period: 'c. 2500–2400 BCE · Mohenjo-daro',
       material: 'Carved Steatite (Soapstone)',
-      inscription: 'Undeciphered Indus Script (6 pictographs)',
+      inscription: 'Indus Script (6 incised pictographs)',
       description:
-        'A square intaglio steatite seal depicting a horned yogic figure enthroned among wild fauna—emblematic of Harappan trade and iconography.',
-      localPosition: [0, 1.35, -1.2],
-      inspectOffset: [0.25, 0.35, 2.35],
-      inspectLookOffset: [0, 0.05, 0],
+        'A square intaglio steatite seal depicting a horned seated figure surrounded by fauna—an enduring emblem of Harappan civic craft and trade.',
+      essay:
+        'Carved into pale steatite and hardened by kiln firing, Harappan seals functioned as administrative stamps across trade routes linking the Indus basin to Mesopotamia. Its sunken relief planes catch oblique gallery daylight like architectural bas-relief in miniature.',
+      localPosition: [0, 1.38, -1.2],
+      inspectOffset: [0.22, 0.28, 2.25],
+      inspectLookOffset: [0, 0.04, 0],
     },
   },
   {
     id: 'classical-golden-age',
     numeral: 'II',
     era: '300 BCE–500 CE',
-    title: 'Classical & Golden Age',
-    subtitle: 'Ajanta Colonnade & Celestial Mathematics',
-    architectureSummary: 'Monolithic basalt chaitya pillars, ribbed vaults & Gupta astronomical proportions',
+    title: 'Classical & Gupta',
+    subtitle: 'Ajanta Basalt Colonnade & Siddhantic Astronomy',
+    architectureSummary: 'Carved monolithic piers, stepped cushion capitals, and rock-cut sanctuary bays',
     description:
-      'Rock-cut sanctuaries carved into Deccan basalt alongside breakthroughs in trigonometry, zero, and planetary epicycles.',
+      'Rock-cut sanctuaries carved into Deccan basalt alongside breakthroughs in trigonometry, positional notation, and planetary calculation.',
     chamberZ: -CHAMBER_SPACING,
     scrollRange: [0.2, 0.4],
     palette: {
-      primary: 0xc89656,
-      secondary: 0x3b322c,
-      accent: 0xe6b86a,
-      light: 0xffd28a,
-      fog: 0x08070a,
+      stone: 0xd2c8b8,
+      plaster: 0xede7db,
+      accent: 0xb84a27,
+      shadowTint: 0xb0a594,
     },
     artifact: {
       id: 'armillary-sphere',
-      name: 'Siddhantic Armillary Sphere',
-      period: 'c. 499 CE // Kusumapura',
-      material: 'Gilded Bronze & Engraved Brass',
-      inscription: 'Aryabhatiya Golapada // Ecliptic & Equator Rings',
+      name: 'Siddhantic Armillary Tablet',
+      period: 'c. 499 CE · Kusumapura',
+      material: 'Cast Bronze & Dressed Limestone Plinth',
+      inscription: 'Aryabhatiya Golapada · Ecliptic Calibrations',
       description:
-        'Nested meridian, ecliptic, and horizon rings modeling sidereal rotation and lunar nodes from classical Indian astronomy.',
-      localPosition: [0, 1.65, -1.0],
-      inspectOffset: [0.45, 0.45, 2.75],
+        'Precision-cast bronze meridian arcs mounted on carved limestone to measure sidereal rotation, solstices, and lunar nodes.',
+      essay:
+        'In classical Kusumapura, astronomical instruments translated spherical trigonometry into tangible bronze arcs. Intersecting graduated bands modeled the celestial equator and ecliptic without ornament—pure geometric calibration in metal and stone.',
+      localPosition: [0, 1.52, -1.0],
+      inspectOffset: [0.38, 0.35, 2.55],
       inspectLookOffset: [0, 0, 0],
     },
   },
@@ -114,29 +111,30 @@ export const EPOCHS: readonly EpochSpec[] = [
     numeral: 'III',
     era: '1200–1750',
     title: 'Sultanate & Mughal',
-    subtitle: 'Mehrab Arches, Jaali Light & Pietra Dura',
-    architectureSummary: 'Pointed cusped mehrab bays, perforated stone jaali screens & radial shadow lattice',
+    subtitle: 'Mehrab Bays, Jaali Screens & Pietra Dura',
+    architectureSummary: 'Pointed limestone arch piers, carved lattice screens, and inlaid stone tablets',
     description:
-      'Pointed arches, tessellated limestone screens filtering caustic sunlight, and inlaid semi-precious stonework fused Persian and Indic craft.',
+      'Pointed arches, perforated sandstone jaali screens filtering daylight across stone floors, and semi-precious pietra dura inlay.',
     chamberZ: -CHAMBER_SPACING * 2,
     scrollRange: [0.4, 0.6],
     palette: {
-      primary: 0xd4a36a,
-      secondary: 0x1b2430,
-      accent: 0x4cc9f0,
-      light: 0xede6d6,
-      fog: 0x07080c,
+      stone: 0xe0d2bf,
+      plaster: 0xf1ece1,
+      accent: 0xb84a27,
+      shadowTint: 0xc5b39d,
     },
     artifact: {
       id: 'pietra-dura-astrolabe',
       name: 'Pietra Dura Astrolabe',
-      period: 'c. 1640 CE // Lahore–Delhi Workshop',
-      material: 'Brass, Lapis Lazuli & Carnelian Inlay',
-      inscription: 'Al-Rete // Celestial Coordinates & Star Pointers',
+      period: 'c. 1640 CE · Lahore–Delhi Workshop',
+      material: 'Engraved Brass & Terracotta-Jasper Inlay',
+      inscription: 'Al-Rete · Engraved Horizon & Azimuth Arcs',
       description:
-        'A planispheric astrolabe inlaid with Mughal pietra dura floral motifs, marrying precision celestial projection with lapidary art.',
-      localPosition: [0, 1.6, -1.1],
-      inspectOffset: [-0.35, 0.3, 2.4],
+        'A planispheric astrolabe pairing engraved brass coordinate plates with carved pietra dura mineral inlay.',
+      essay:
+        'Mughal workshops elevated scientific instruments into archival objects of stone and brass. Radial degree divisions engraved into matte brass met warm carnelian and terracotta stone inlays—bridging celestial cartography with architectural parchin kari.',
+      localPosition: [0, 1.54, -1.1],
+      inspectOffset: [-0.32, 0.28, 2.35],
       inspectLookOffset: [0, 0, 0],
     },
   },
@@ -144,61 +142,63 @@ export const EPOCHS: readonly EpochSpec[] = [
     id: 'resistance-swaraj',
     numeral: 'IV',
     era: '1857–1947',
-    title: 'Resistance & Swaraj',
-    subtitle: 'Civic Colonnade, Khadi Cloth & Spinning Charkha',
-    architectureSummary: 'Imperial colonnade rhythm pierced by suspended handspun khadi banners',
+    title: 'Swaraj & Independence',
+    subtitle: 'Civic Colonnade, Khadi Drapery & Charkha',
+    architectureSummary: 'Fluted lime-plaster columns, suspended handspun khadi cloth, and teak joinery',
     description:
-      'From neoclassical avenues of imperial power emerged homespun khadi and the spinning wheel as instruments of self-rule.',
+      'Against imperial civic colonnades, homespun khadi and the wooden spinning wheel became quiet, tactile emblems of self-rule.',
     chamberZ: -CHAMBER_SPACING * 3,
     scrollRange: [0.6, 0.8],
     palette: {
-      primary: 0xede6d6,
-      secondary: 0x5c5346,
-      accent: 0xe6b86a,
-      light: 0xffe4b5,
-      fog: 0x08080a,
+      stone: 0xe6dfd0,
+      plaster: 0xf4efe5,
+      accent: 0xb84a27,
+      shadowTint: 0xc9c0ae,
     },
     artifact: {
       id: 'swaraj-charkha',
       name: 'Swaraj Charkha',
-      period: 'c. 1921–1947 // Sabarmati Ashram',
-      material: 'Seasoned Teak, Iron Spindle & Handspun Cotton',
-      inscription: 'Satyagraha // Kinetic Velocity-Linked Wheel',
+      period: 'c. 1921–1947 · Sabarmati Ashram',
+      material: 'Seasoned Teak, Turned Iron & Unbleached Khadi',
+      inscription: 'Satyagraha · Scroll-Driven Flywheel',
       description:
-        'A wooden spinning wheel whose flywheel turns with the momentum of scroll velocity—transforming motion into thread and sovereignty.',
-      localPosition: [0, 1.35, -1.0],
-      inspectOffset: [0.65, 0.5, 2.7],
-      inspectLookOffset: [0, 0.1, 0],
+        'A seasoned teak spinning wheel whose flywheel turns with the pace of the reader’s scroll, drawing raw cotton into continuous thread.',
+      essay:
+        'Reduced to essential joinery—two uprights, a spoked wooden wheel, and a slender iron spindle—the Sabarmati charkha transformed everyday labor into civic architecture. Unbleached khadi banners nearby soften the austere colonnade.',
+      localPosition: [0, 1.32, -1.0],
+      inspectOffset: [0.55, 0.42, 2.55],
+      inspectLookOffset: [0, 0.08, 0],
     },
   },
   {
     id: 'republic-cosmos',
     numeral: 'V',
     era: '1947–Present',
-    title: 'Republic & Cosmos',
-    subtitle: 'Brutalist Monoliths & Aryabhata Satellite',
-    architectureSummary: 'Board-formed concrete Chandigarh monoliths & orbital blueprint telemetry',
+    title: 'Republic & Modern Era',
+    subtitle: 'Board-Formed Concrete & Architectural Relief',
+    architectureSummary: 'Monolithic cast-concrete piers, brise-soleil louvers, and faceted aluminum',
     description:
-      'Post-independence brutalist civic monuments rise toward orbit, culminating in India’s first satellite launched in 1975.',
+      'Post-independence civic concrete in Chandigarh and Ahmedabad gave physical form to a young republic looking toward science and space.',
     chamberZ: -CHAMBER_SPACING * 4,
     scrollRange: [0.8, 1.0],
     palette: {
-      primary: 0x8f949e,
-      secondary: 0x1e222b,
-      accent: 0x4cc9f0,
-      light: 0x4cc9f0,
-      fog: 0x05070b,
+      stone: 0xd8d3c8,
+      plaster: 0xece7dc,
+      accent: 0xb84a27,
+      shadowTint: 0xb5afa3,
     },
     artifact: {
       id: 'aryabhata-satellite',
-      name: 'Aryabhata Satellite',
-      period: '19 April 1975 // ISRO Orbital Probe',
-      material: 'Aluminum Honeycomb & Silicon Solar Facets',
-      inscription: '26-Sided Polyhedral Bus // 1400 Hz Telemetry',
+      name: 'Aryabhata Engineering Bus',
+      period: '19 April 1975 · Bengaluru Assembly',
+      material: 'Milled Aluminum Facets & Terracotta Anodized Collar',
+      inscription: '26-Faced Polyhedral Archive Model',
       description:
-        'India’s inaugural spacecraft—a 26-faced polyhedron clad in solar panels—marking the transition from ancient observatory to orbital telemetry.',
-      localPosition: [0, 1.85, -1.2],
-      inspectOffset: [0.55, 0.4, 2.95],
+        'India’s inaugural spacecraft rendered as a museum study model in brushed aluminum planes and chamfered structural facets.',
+      essay:
+        'Assembled in Peenya, Bengaluru, the 1975 Aryabhata bus distilled orbital engineering into twenty-six planar facets. Displayed here like a brutalist architectural maquette, its matte aluminum planes echo the poured-concrete louvers surrounding it.',
+      localPosition: [0, 1.66, -1.2],
+      inspectOffset: [0.48, 0.34, 2.7],
       inspectLookOffset: [0, 0, 0],
     },
   },
@@ -218,4 +218,3 @@ export function getEpochAtProgress(progress: number): EpochSpec {
   }
   return EPOCHS[EPOCHS.length - 1]!;
 }
-

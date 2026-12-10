@@ -2,10 +2,6 @@ export interface PreloaderOptions {
   onEnter: (withSound: boolean) => void;
 }
 
-/**
- * Full-screen monograph entry gate offering "ENTER WITH SOUND" and "ENTER SILENT"
- * to satisfy browser Web Audio autoplay policies gracefully.
- */
 export class Preloader {
   private readonly root: HTMLElement;
   private readonly soundBtn: HTMLButtonElement;
@@ -72,7 +68,7 @@ export class Preloader {
       if (!this.isDisposed) {
         this.root.hidden = true;
       }
-    }, 500);
+    }, 520);
   }
 
   public dispose(): void {
@@ -91,7 +87,7 @@ export class Preloader {
     overlay.setAttribute('aria-label', 'ITIHASA Entry Gate');
     overlay.innerHTML = `
       <div class="preloader-card">
-        <p class="preloader-eyebrow">ARCHIVAL SPATIAL MONOGRAPH // I–V</p>
+        <p class="preloader-eyebrow">MONOGRAPH &amp; SPATIAL GALLERY · I–V</p>
         <h1 class="preloader-title">ITIHASA</h1>
         <p class="preloader-subtitle">
           Five Millennia of Indian Architecture, Science &amp; Material Memory
@@ -100,10 +96,10 @@ export class Preloader {
           <div class="preloader-progress-fill"></div>
         </div>
         <div class="preloader-actions">
-          <button type="button" class="preloader-btn preloader-btn-primary" data-enter="sound">
+          <button type="button" class="preloader-btn preloader-btn-primary" data-enter="sound" data-cursor="OPEN">
             ENTER WITH SOUND
           </button>
-          <button type="button" class="preloader-btn preloader-btn-secondary" data-enter="silent">
+          <button type="button" class="preloader-btn preloader-btn-secondary" data-enter="silent" data-cursor="OPEN">
             ENTER SILENT
           </button>
         </div>
@@ -112,4 +108,3 @@ export class Preloader {
     return overlay;
   }
 }
-

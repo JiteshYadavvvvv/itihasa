@@ -20,7 +20,7 @@ interface ChamberAudioRig {
   stemLoaded: boolean;
   nodes: AudioNode[];
   timers: number[];
-  /** Optional scroll-velocity hook (e.g., Swaraj charkha pulse) */
+
   onUpdate?: (scrollVelocity: number, time: number) => void;
 }
 
@@ -32,12 +32,6 @@ const DEFAULT_STEM_URLS: Record<EpochId, string> = {
   'republic-cosmos': '/audio/cosmos.mp3',
 };
 
-/**
- * Native Web Audio API spatial soundscape director.
- * Generates 5 crossfading procedural era soundscapes with HRTF 3D positioning,
- * BiquadFilterNode chamber acoustics, optional public/audio/ stem loading,
- * and bronze bell resonance on artifact hover.
- */
 export class SpatialAudioDirector {
   private readonly targetMasterVolume: number;
   private readonly stemUrls: Record<EpochId, string>;
@@ -125,7 +119,6 @@ export class SpatialAudioDirector {
       await this.ctx.resume();
     }
 
-    // Play a 1-sample silent buffer to satisfy strict mobile browser unlock policies
     const silent = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
     const src = this.ctx.createBufferSource();
     src.buffer = silent;
@@ -158,10 +151,6 @@ export class SpatialAudioDirector {
     this.setMuted(!this.isMuted);
   }
 
-  /**
-   * Synchronizes listener HRTF pose, crossfades chamber gains by distance,
-   * and updates dynamic acoustic parameters (such as Swaraj wheel velocity).
-   */
   public update(camera: THREE.Camera, scrollVelocity: number): void {
     if (!this.ctx || this.currentState !== 'unlocked') {
       return;
@@ -173,7 +162,7 @@ export class SpatialAudioDirector {
     const camZ = camera.position.z;
     for (const rig of this.chambers.values()) {
       const dist = Math.abs(camZ - rig.epoch.chamberZ);
-      // Smooth Gaussian-style crossfade spanning neighboring chambers
+
       const normalized = dist / 21;
       const weight = Math.exp(-normalized * normalized * 1.45);
       const gain = weight < 0.015 ? 0 : weight;
@@ -182,7 +171,6 @@ export class SpatialAudioDirector {
       rig.onUpdate?.(scrollVelocity, now);
     }
 
-    // Subtle velocity-linked air/presence opening on master acoustic filter
     if (this.masterAcousticsFilter) {
       const speedNorm = Math.min(Math.abs(scrollVelocity) / 30, 1);
       const cutoff = 5800 + speedNorm * 4200;
@@ -190,9 +178,6 @@ export class SpatialAudioDirector {
     }
   }
 
-  /**
-   * Triggers a cast-bronze bell harmonic resonance localized at the artifact's 3D world position.
-   */
   public triggerArtifactBell(
     worldPosition: THREE.Vector3,
     epochIndex = 0
@@ -234,7 +219,6 @@ export class SpatialAudioDirector {
     bellGain.connect(bellPanner);
     bellPanner.connect(this.masterGain);
 
-    // Pentatonic fundamental shift per epoch + authentic bronze bell partial ratios
     const fundamentals = [392.0, 440.0, 493.88, 523.25, 587.33];
     const baseFreq = fundamentals[epochIndex % fundamentals.length] ?? 440;
     const partials = [
@@ -290,7 +274,7 @@ export class SpatialAudioDirector {
           try {
             (node as AudioScheduledSourceNode).stop();
           } catch {
-            // Node already stopped
+
           }
         }
         node.disconnect();
@@ -383,7 +367,6 @@ export class SpatialAudioDirector {
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
 
-    // Pink-ish weighted noise for natural water & acoustic warmth
     let b0 = 0;
     let b1 = 0;
     let b2 = 0;
@@ -453,32 +436,32 @@ export class SpatialAudioDirector {
     const filter = ctx.createBiquadFilter();
     switch (id) {
       case 'indus-valley':
-        // Sunken brick stepwell cavity resonance
+
         filter.type = 'lowpass';
         filter.frequency.value = 1450;
         filter.Q.value = 1.4;
         break;
       case 'classical-golden-age':
-        // Basalt chaitya cave warmth
+
         filter.type = 'peaking';
         filter.frequency.value = 340;
         filter.Q.value = 2.1;
         filter.gain.value = 4.5;
         break;
       case 'sultanate-mughal':
-        // Vaulted sandstone dome & jaali shimmer
+
         filter.type = 'lowpass';
         filter.frequency.value = 3200;
         filter.Q.value = 1.75;
         break;
       case 'resistance-swaraj':
-        // Open civic colonnade presence
+
         filter.type = 'lowpass';
         filter.frequency.value = 2600;
         filter.Q.value = 0.85;
         break;
       case 'republic-cosmos':
-        // Crisp brutalist & orbital telemetry bandwidth
+
         filter.type = 'lowpass';
         filter.frequency.value = 5200;
         filter.Q.value = 1.15;
@@ -507,7 +490,6 @@ export class SpatialAudioDirector {
     }
   }
 
-  /** I. Indus Valley: Stepwell lapping water + pentatonic bansuri flute */
   private buildIndusSoundscape(ctx: AudioContext, rig: ChamberAudioRig): void {
     if (this.noiseBuffer) {
       const waterSrc = ctx.createBufferSource();
@@ -538,7 +520,6 @@ export class SpatialAudioDirector {
       rig.nodes.push(waterSrc, waterFilter, waterLfo, waterLfoGain, waterGain);
     }
 
-    // Bansuri bamboo flute voice
     const fluteOsc = ctx.createOscillator();
     fluteOsc.type = 'sine';
     const notes = [293.66, 349.23, 392.0, 440.0, 523.25];
@@ -576,9 +557,8 @@ export class SpatialAudioDirector {
     rig.timers.push(interval);
   }
 
-  /** II. Classical & Golden Age: Tanpura jawari drone + temple bell harmonics */
   private buildClassicalSoundscape(ctx: AudioContext, rig: ChamberAudioRig): void {
-    const droneFreqs = [98.0, 130.81, 130.81, 65.41]; // G2, C3, C3, C2 (Pa-Sa-Sa-Sa)
+    const droneFreqs = [98.0, 130.81, 130.81, 65.41];
     droneFreqs.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
@@ -609,7 +589,6 @@ export class SpatialAudioDirector {
       rig.nodes.push(osc, jawari, sweep, sweepGain, stringGain);
     });
 
-    // Occasional distant temple bell harmonic shimmer
     const chimeNotes = [523.25, 783.99, 659.25];
     let chimeIdx = 0;
     const interval = window.setInterval(() => {
@@ -639,14 +618,13 @@ export class SpatialAudioDirector {
     rig.timers.push(interval);
   }
 
-  /** III. Sultanate & Mughal: Bowed resonant string sweeps */
   private buildMughalSoundscape(ctx: AudioContext, rig: ChamberAudioRig): void {
     const stringA = ctx.createOscillator();
     const stringB = ctx.createOscillator();
     stringA.type = 'sawtooth';
     stringB.type = 'sawtooth';
-    stringA.frequency.value = 146.83; // D3
-    stringB.frequency.value = 220.0; // A3
+    stringA.frequency.value = 146.83;
+    stringB.frequency.value = 220.0;
     stringB.detune.value = 6;
 
     const formant = ctx.createBiquadFilter();
@@ -688,9 +666,8 @@ export class SpatialAudioDirector {
     rig.timers.push(interval);
   }
 
-  /** IV. Resistance & Swaraj: Rhythmic charkha wheel pulse + warm crackle */
   private buildSwarajSoundscape(ctx: AudioContext, rig: ChamberAudioRig): void {
-    // Low wooden wheel resonance drone
+
     const wheelDrone = ctx.createOscillator();
     wheelDrone.type = 'triangle';
     wheelDrone.frequency.value = 110.0;
@@ -698,7 +675,6 @@ export class SpatialAudioDirector {
     const wheelGain = ctx.createGain();
     wheelGain.gain.value = 0.06;
 
-    // Rhythmic pulse LFO modulated by scroll velocity
     const pulseLfo = ctx.createOscillator();
     pulseLfo.type = 'sine';
     pulseLfo.frequency.value = 1.4;
@@ -713,7 +689,6 @@ export class SpatialAudioDirector {
     pulseLfo.start();
     rig.nodes.push(wheelDrone, wheelGain, pulseLfo, pulseDepth);
 
-    // Subtle organic fiber/vinyl crackle layer
     let crackleGain: GainNode | null = null;
     if (this.noiseBuffer) {
       const crackleSrc = ctx.createBufferSource();
@@ -744,9 +719,8 @@ export class SpatialAudioDirector {
     };
   }
 
-  /** V. Republic & Cosmos: Deep orbital pad + Aryabhata telemetry pulses */
   private buildCosmosSoundscape(ctx: AudioContext, rig: ChamberAudioRig): void {
-    const padFreqs = [65.41, 98.0, 146.83]; // C2, G2, D3 open fifths
+    const padFreqs = [65.41, 98.0, 146.83];
     for (const freq of padFreqs) {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
@@ -761,7 +735,6 @@ export class SpatialAudioDirector {
       rig.nodes.push(osc, padGain);
     }
 
-    // Periodic orbital telemetry beacon pings
     const pingFreqs = [1400, 1050, 1400, 1760];
     let pingStep = 0;
     const interval = window.setInterval(() => {
@@ -795,10 +768,6 @@ export class SpatialAudioDirector {
     return this.ctx !== null && this.currentState !== 'disposed';
   }
 
-  /**
-   * Attempts to load optional external stems from public/audio/.
-   * If a file exists and decodes cleanly, smoothly crossfades from procedural synth to the stem.
-   */
   private async loadOptionalStems(): Promise<void> {
     if (!this.ctx) {
       return;
@@ -817,7 +786,7 @@ export class SpatialAudioDirector {
             return;
           }
           const contentType = response.headers.get('content-type') ?? '';
-          // Guard against Vite SPA index.html fallback on missing public/ files
+
           if (contentType.includes('text/html')) {
             return;
           }
@@ -842,7 +811,7 @@ export class SpatialAudioDirector {
           rig.stemBus.gain.setTargetAtTime(1, now, 0.5);
           rig.synthBus.gain.setTargetAtTime(0.18, now, 0.5);
         } catch {
-          // Optional stem missing or unsupported — procedural synthesis stays active
+
         }
       })
     );

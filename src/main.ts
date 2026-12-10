@@ -11,6 +11,7 @@ import {
 import { EPOCHS, type EpochId } from './data';
 import {
   ArtifactDrawer,
+  CustomCursor,
   EditorialOverlay,
   Preloader,
   TimelineHUD,
@@ -29,6 +30,7 @@ function bootstrap(): void {
   }
 
   const accessibility = new Accessibility();
+  const customCursor = new CustomCursor();
 
   let timelineHud: TimelineHUD | null = null;
   let debugGui: DebugGUI | null = null;
@@ -36,13 +38,10 @@ function bootstrap(): void {
   const engine = new Engine({
     canvas,
     maxDpr: 2,
-    clearColor: 0x070709,
-    onFpsUpdate: (fps) => {
-      timelineHud?.updateFps(fps);
-    },
+    clearColor: 0xf5f1e8,
   });
 
-  const chambers = new Chambers(engine.scene);
+  const chambers = new Chambers(engine.scene, engine.dpr);
   const splineCamera = new SplineCamera({
     camera: engine.camera,
   });
@@ -56,14 +55,14 @@ function bootstrap(): void {
   });
 
   const scrollManager = new ScrollManager({
-    onScroll: ({ progress }) => {
+    onScroll: ({ progress, velocity }) => {
       splineCamera.setProgress(progress);
       timelineHud?.updateProgress(progress);
       editorialOverlay.syncProgress(progress);
+      customCursor.notifyScroll(velocity);
     },
   });
 
-  // Hold scroll until user passes the Preloader entry gate
   scrollManager.stop();
 
   const unsubscribeA11y = accessibility.onChange((reduced) => {
@@ -108,8 +107,10 @@ function bootstrap(): void {
   });
   scrollManager.refresh();
 
+  let preloader: Preloader | null = null;
+
   const jumpToEpoch = (epochId: EpochId): void => {
-    if (!preloader.entered) {
+    if (!preloader?.entered) {
       return;
     }
     if (splineCamera.isInspecting) {
@@ -133,7 +134,7 @@ function bootstrap(): void {
   timelineHud.updateProgress(0);
   editorialOverlay.syncProgress(0);
 
-  const preloader = new Preloader({
+  preloader = new Preloader({
     onEnter: (withSound) => {
       if (withSound) {
         audio.setMuted(false);
@@ -168,14 +169,14 @@ function bootstrap(): void {
   };
 
   const handlePointerMove = (event: PointerEvent): void => {
-    if (!preloader.entered) {
+    if (!preloader?.entered) {
       return;
     }
     updatePointerNdc(event);
     const hit = chambers.raycastArtifact(ndc, engine.camera);
     const hoveredId = hit ? hit.spec.id : null;
     chambers.setHoveredArtifact(hoveredId);
-    canvas.style.cursor = hit ? 'pointer' : 'default';
+    customCursor.setContext(hit ? 'INSPECT' : null);
 
     if (hit && hoveredId !== lastHoveredId) {
       const epochIndex = EPOCHS.indexOf(hit.epoch);
@@ -185,7 +186,7 @@ function bootstrap(): void {
   };
 
   const handleCanvasClick = (event: MouseEvent): void => {
-    if (!preloader.entered) {
+    if (!preloader?.entered) {
       return;
     }
     const w = window.innerWidth || 1;
@@ -225,7 +226,8 @@ function bootstrap(): void {
       canvas.removeEventListener('click', handleCanvasClick);
       unsubscribeA11y();
       debugGui?.dispose();
-      preloader.dispose();
+      customCursor.dispose();
+      preloader?.dispose();
       timelineHud?.dispose();
       artifactDrawer.dispose();
       editorialOverlay.dispose();

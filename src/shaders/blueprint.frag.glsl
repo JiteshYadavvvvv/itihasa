@@ -1,8 +1,9 @@
 uniform float uTime;
 uniform float uTransition;
-uniform vec3 uSolidColor;
-uniform vec3 uWireColor;
-uniform vec3 uGoldColor;
+uniform vec3 uPaperColor;
+uniform vec3 uConcreteColor;
+uniform vec3 uInkColor;
+uniform vec3 uAccentColor;
 uniform vec3 uLightPos;
 
 varying vec2 vUv;
@@ -18,35 +19,28 @@ float gridLine(vec2 coord, float width) {
 void main() {
   vec3 N = normalize(vNormalDir);
   vec3 L = normalize(uLightPos - vWorldPosition);
-  vec3 V = normalize(cameraPosition - vWorldPosition);
+  float wrapDiff = max((dot(N, L) + 0.45) / 1.45, 0.0);
 
-  float diff = max(dot(N, L), 0.0);
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
-
-  // World-space architectural grid + finer sub-grid
   vec2 planarCoord = (abs(N.y) > 0.7)
     ? vWorldPosition.xz
     : vec2(vWorldPosition.x + vWorldPosition.z, vWorldPosition.y);
 
-  float majorGrid = gridLine(planarCoord * 1.25, 1.4);
-  float minorGrid = gridLine(planarCoord * 5.0, 1.0) * 0.35;
-  float wirePattern = clamp(majorGrid + minorGrid, 0.0, 1.0);
+  float majorGrid = gridLine(planarCoord * 0.9, 1.25);
+  float minorGrid = gridLine(planarCoord * 3.6, 0.9) * 0.28;
+  float draftingLines = clamp(majorGrid + minorGrid, 0.0, 1.0);
 
-  // Vertical sweep wave driving wireframe-to-solid transition
-  float sweepCoord = clamp((vWorldPosition.y + 0.5) / 8.0, 0.0, 1.0);
-  float edgeBand = 1.0 - smoothstep(0.0, 0.16, abs(sweepCoord - uTransition));
+  float sweepCoord = clamp((vWorldPosition.y + 0.4) / 7.5, 0.0, 1.0);
+  float seamBand = 1.0 - smoothstep(0.0, 0.09, abs(sweepCoord - uTransition));
   float fillFactor = smoothstep(sweepCoord - 0.12, sweepCoord + 0.08, uTransition);
 
-  vec3 solidLit = uSolidColor * (0.25 + diff * 0.85) + uGoldColor * fresnel * 0.18;
-  vec3 wireframeView = mix(vec3(0.02, 0.03, 0.05), uWireColor, wirePattern * 0.9 + fresnel * 0.45);
+  vec3 solidConcrete = uConcreteColor * (0.62 + wrapDiff * 0.42);
+  solidConcrete = mix(solidConcrete, uInkColor, majorGrid * 0.12);
 
-  vec3 color = mix(wireframeView, solidLit, fillFactor);
-  // Blueprint scanline pulse along the transition seam
-  float scan = 0.7 + 0.3 * sin(vWorldPosition.y * 12.0 - uTime * 3.5);
-  color += uWireColor * edgeBand * scan * 0.9;
-  color += uWireColor * wirePattern * (1.0 - fillFactor * 0.82) * 0.55;
+  vec3 draftingPaper = mix(uPaperColor, uInkColor, draftingLines * 0.55);
 
-  // Keep solid parts opaque and wireframe segments translucent architectural holograms
-  float alpha = clamp(mix(0.24 + wirePattern * 0.76, 1.0, fillFactor) + edgeBand * 0.4, 0.0, 1.0);
+  vec3 color = mix(draftingPaper, solidConcrete, fillFactor);
+  color = mix(color, uAccentColor, seamBand * 0.65);
+
+  float alpha = mix(0.65 + draftingLines * 0.35, 1.0, fillFactor);
   gl_FragColor = vec4(color, alpha);
 }

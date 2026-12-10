@@ -1,4 +1,10 @@
-import { EPOCHS, getEpochAtProgress, type ArtifactSpec, type EpochId, type EpochSpec } from '../data/epochs';
+import {
+  EPOCHS,
+  getEpochAtProgress,
+  type ArtifactSpec,
+  type EpochId,
+  type EpochSpec,
+} from '../data/epochs';
 
 export interface EditorialOverlayOptions {
   container: HTMLElement;
@@ -6,10 +12,6 @@ export interface EditorialOverlayOptions {
   onInspectRequest: (artifactId: string) => void;
 }
 
-/**
- * Synchronized semantic HTML accessibility mirror & editorial chapter overlay
- * with an aria-live polite region announcing epoch transitions and artifact inspection.
- */
 export class EditorialOverlay {
   public readonly sections: HTMLElement[] = [];
   private readonly container: HTMLElement;
@@ -47,7 +49,7 @@ export class EditorialOverlay {
     if (artifact) {
       this.announce(`Inspecting artifact: ${artifact.name}, ${artifact.period}.`);
     } else {
-      this.announce('Returned to historical corridor.');
+      this.announce('Returned to gallery corridor.');
     }
   }
 
@@ -95,7 +97,7 @@ export class EditorialOverlay {
 
       const indexEl = document.createElement('p');
       indexEl.className = 'chapter-index';
-      indexEl.textContent = `EPOCH ${epoch.numeral} // ${epoch.era}`;
+      indexEl.textContent = `EPOCH ${epoch.numeral} · ${epoch.era}`;
 
       const heading = document.createElement('h2');
       heading.className = 'chapter-heading';
@@ -117,7 +119,8 @@ export class EditorialOverlay {
       const inspectBtn = document.createElement('button');
       inspectBtn.type = 'button';
       inspectBtn.className = 'chapter-inspect-hint';
-      inspectBtn.textContent = `INSPECT: ${epoch.artifact.name.toUpperCase()}`;
+      inspectBtn.dataset['cursor'] = 'INSPECT';
+      inspectBtn.textContent = `INSPECT · ${epoch.artifact.name.toUpperCase()}`;
       inspectBtn.setAttribute(
         'aria-label',
         `Inspect ${epoch.artifact.name} from ${epoch.title}`
@@ -133,4 +136,3 @@ export class EditorialOverlay {
     }
   }
 }
-

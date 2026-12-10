@@ -16,9 +16,6 @@ export interface DebugGUIOptions {
   onJumpToEpoch?: (epochId: EpochId) => void;
 }
 
-/**
- * Interactive lil-gui debug panel enabled only when `?debug=true` is present in the URL.
- */
 export class DebugGUI {
   private readonly gui: GUI;
   private readonly engine: Engine;
@@ -28,13 +25,10 @@ export class DebugGUI {
     dpr: 1,
     cameraZ: 0,
     scrollProgress: 0,
-    exposure: 1.05,
-    bloomStrength: 0.48,
-    bloomRadius: 0.65,
-    bloomThreshold: 0.72,
-    vignetteOffset: 1.05,
-    vignetteDarkness: 1.18,
-    fogDensity: 0.035,
+    exposure: 1.02,
+    sunIntensity: 1.85,
+    fillIntensity: 1.35,
+    fogDensity: 0.016,
     parallaxX: 0.55,
     parallaxY: 0.32,
     reducedMotion: false,
@@ -55,9 +49,8 @@ export class DebugGUI {
 
     this.state.dpr = options.engine.dpr;
     this.state.exposure = options.engine.renderer.toneMappingExposure;
-    this.state.bloomStrength = options.engine.bloomPass.strength;
-    this.state.bloomRadius = options.engine.bloomPass.radius;
-    this.state.bloomThreshold = options.engine.bloomPass.threshold;
+    this.state.sunIntensity = options.engine.sunLight.intensity;
+    this.state.fillIntensity = options.engine.fillLight.intensity;
     this.state.parallaxX = options.splineCamera.parallaxStrength.x;
     this.state.parallaxY = options.splineCamera.parallaxStrength.y;
     this.state.reducedMotion = options.accessibility.reducedMotion;
@@ -67,48 +60,31 @@ export class DebugGUI {
       this.state.fogDensity = options.engine.scene.fog.density;
     }
 
-    this.gui = new GUI({ title: 'ITIHASA // DEBUG' });
+    this.gui = new GUI({ title: 'ITIHASA // GALLERY DEBUG' });
 
     const telemetry = this.gui.addFolder('Telemetry');
     telemetry.add(this.state, 'fps').listen().disable();
     telemetry.add(this.state, 'dpr').listen().disable();
     telemetry.add(this.state, 'cameraZ').listen().disable();
 
-    const postFx = this.gui.addFolder('Post-Processing & Fog');
-    postFx
-      .add(this.state, 'exposure', 0.4, 2.2, 0.02)
+    const lighting = this.gui.addFolder('Gallery Lighting & Atmosphere');
+    lighting
+      .add(this.state, 'exposure', 0.6, 1.8, 0.02)
       .onChange((val: number) => {
         this.engine.renderer.toneMappingExposure = val;
       });
-    postFx
-      .add(this.state, 'bloomStrength', 0, 2.0, 0.02)
+    lighting
+      .add(this.state, 'sunIntensity', 0.4, 3.5, 0.05)
       .onChange((val: number) => {
-        this.engine.bloomPass.strength = val;
+        this.engine.sunLight.intensity = val;
       });
-    postFx
-      .add(this.state, 'bloomRadius', 0, 1.5, 0.02)
+    lighting
+      .add(this.state, 'fillIntensity', 0.3, 2.5, 0.05)
       .onChange((val: number) => {
-        this.engine.bloomPass.radius = val;
+        this.engine.fillLight.intensity = val;
       });
-    postFx
-      .add(this.state, 'bloomThreshold', 0, 1.2, 0.02)
-      .onChange((val: number) => {
-        this.engine.bloomPass.threshold = val;
-      });
-    postFx
-      .add(this.state, 'vignetteOffset', 0.5, 1.8, 0.02)
-      .onChange((val: number) => {
-        const u = this.engine.vignettePass.uniforms['uOffset'];
-        if (u) u.value = val;
-      });
-    postFx
-      .add(this.state, 'vignetteDarkness', 0.5, 2.2, 0.02)
-      .onChange((val: number) => {
-        const u = this.engine.vignettePass.uniforms['uDarkness'];
-        if (u) u.value = val;
-      });
-    postFx
-      .add(this.state, 'fogDensity', 0, 0.08, 0.002)
+    lighting
+      .add(this.state, 'fogDensity', 0, 0.05, 0.001)
       .onChange((val: number) => {
         if (this.engine.scene.fog instanceof THREE.FogExp2) {
           this.engine.scene.fog.density = val;
@@ -168,4 +144,3 @@ export class DebugGUI {
     this.gui.destroy();
   }
 }
-

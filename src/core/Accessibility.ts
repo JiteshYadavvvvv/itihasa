@@ -1,9 +1,5 @@
 export type ReducedMotionListener = (reduced: boolean) => void;
 
-/**
- * Monitors `prefers-reduced-motion` media query, supports manual overrides,
- * and propagates accessibility motion state to DOM attributes and 3D/scroll systems.
- */
 export class Accessibility {
   private readonly mediaQuery: MediaQueryList | null;
   private readonly listeners = new Set<ReducedMotionListener>();

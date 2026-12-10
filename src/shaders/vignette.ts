@@ -13,17 +13,13 @@ export interface VignetteShaderDefinition {
   fragmentShader: string;
 }
 
-/**
- * Subtle architectural vignette post-processing shader.
- * Darkens edges toward the obsidian ground without crushing midtones.
- */
 export const VignetteShader: VignetteShaderDefinition = {
   uniforms: {
     tDiffuse: { value: null },
     uOffset: { value: 1.05 },
-    uDarkness: { value: 1.15 },
+    uDarkness: { value: 0.65 },
   },
-  vertexShader: /* glsl */ `
+  vertexShader: `
     varying vec2 vUv;
 
     void main() {
@@ -31,7 +27,7 @@ export const VignetteShader: VignetteShaderDefinition = {
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }
   `,
-  fragmentShader: /* glsl */ `
+  fragmentShader: `
     uniform sampler2D tDiffuse;
     uniform float uOffset;
     uniform float uDarkness;
@@ -41,10 +37,9 @@ export const VignetteShader: VignetteShaderDefinition = {
       vec4 texel = texture2D(tDiffuse, vUv);
       vec2 uv = (vUv - vec2(0.5)) * vec2(uOffset);
       float dist = dot(uv, uv);
-      float vignette = clamp(1.0 - dist * (uDarkness - 0.5), 0.0, 1.0);
-      vignette = smoothstep(0.0, 1.0, vignette);
-      gl_FragColor = vec4(texel.rgb * vignette, texel.a);
+      float edgeShade = clamp(dist * (uDarkness - 0.45), 0.0, 0.14);
+      vec3 paperTint = vec3(0.917, 0.894, 0.843);
+      gl_FragColor = vec4(mix(texel.rgb, paperTint, edgeShade), texel.a);
     }
   `,
 };
-

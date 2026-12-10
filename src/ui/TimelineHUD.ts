@@ -27,10 +27,6 @@ function formatHistoricalYear(progress: number): string {
   return `${year} CE`;
 }
 
-/**
- * Persistent spatial HUD displaying Roman numerals (I–V), live BCE/CE year readout,
- * audio toggle state, FPS/scroll telemetry, and ArrowUp/ArrowDown/Escape keyboard navigation.
- */
 export class TimelineHUD {
   private readonly epochs: readonly EpochSpec[];
   private readonly onSelectEpoch: (epochId: EpochId) => void;
@@ -39,8 +35,6 @@ export class TimelineHUD {
 
   private readonly eyebrowEl: HTMLElement | null;
   private readonly yearEl: HTMLElement | null;
-  private readonly fpsEl: HTMLElement | null;
-  private readonly scrollEl: HTMLElement | null;
   private readonly audioBtn: HTMLButtonElement | null;
   private readonly numeralButtons = new Map<EpochId, HTMLButtonElement>();
 
@@ -58,8 +52,6 @@ export class TimelineHUD {
 
     this.eyebrowEl = document.getElementById('epoch-eyebrow');
     this.yearEl = document.getElementById('year-readout');
-    this.fpsEl = document.getElementById('fps-readout');
-    this.scrollEl = document.getElementById('scroll-readout');
 
     const audio = document.getElementById('audio-toggle');
     this.audioBtn = audio instanceof HTMLButtonElement ? audio : null;
@@ -75,12 +67,6 @@ export class TimelineHUD {
     this.updateProgress(0);
   }
 
-  public updateFps(fps: number): void {
-    if (this.fpsEl) {
-      this.fpsEl.textContent = String(fps);
-    }
-  }
-
   public updateProgress(progress: number): void {
     const epoch = getEpochAtProgress(progress);
     const idx = this.epochs.indexOf(epoch);
@@ -88,11 +74,8 @@ export class TimelineHUD {
       this.activeEpochIndex = idx;
     }
 
-    if (this.scrollEl) {
-      this.scrollEl.textContent = progress.toFixed(2);
-    }
     if (this.eyebrowEl) {
-      this.eyebrowEl.textContent = `EPOCH ${epoch.numeral} // ${epoch.era}`;
+      this.eyebrowEl.textContent = `EPOCH ${epoch.numeral} · ${epoch.era}`;
     }
     if (this.yearEl) {
       this.yearEl.textContent = formatHistoricalYear(progress);
@@ -110,10 +93,10 @@ export class TimelineHUD {
       return;
     }
     const labels: Record<AudioUnlockState, string> = {
-      locked: 'AUDIO // UNLOCK',
-      unlocked: 'AUDIO // ON',
-      muted: 'AUDIO // MUTED',
-      disposed: 'AUDIO // OFF',
+      locked: 'SOUND · OFF',
+      unlocked: 'SOUND · ON',
+      muted: 'SOUND · MUTED',
+      disposed: 'SOUND · OFF',
     };
     this.audioBtn.textContent = labels[state];
     this.audioBtn.setAttribute('aria-pressed', String(state === 'unlocked'));
@@ -141,7 +124,11 @@ export class TimelineHUD {
       btn.type = 'button';
       btn.className = 'timeline-numeral';
       btn.dataset['epoch'] = epoch.id;
-      btn.setAttribute('aria-label', `Jump to Epoch ${epoch.numeral}: ${epoch.title} (${epoch.era})`);
+      btn.dataset['cursor'] = 'SCROLL';
+      btn.setAttribute(
+        'aria-label',
+        `Jump to Epoch ${epoch.numeral}: ${epoch.title} (${epoch.era})`
+      );
 
       const numeral = document.createElement('span');
       numeral.className = 'timeline-numeral-roman';
@@ -199,4 +186,3 @@ export class TimelineHUD {
     }
   }
 }
-

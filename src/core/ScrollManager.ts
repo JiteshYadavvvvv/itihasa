@@ -19,10 +19,6 @@ export interface ScrollManagerOptions {
   onScroll?: ScrollCallback;
 }
 
-/**
- * Coordinates smooth scrolling via Lenis and synchronizes it with GSAP ScrollTrigger
- * on a shared GSAP ticker for deterministic frame updates.
- */
 export class ScrollManager {
   public readonly lenis: Lenis;
   private readonly callbacks = new Set<ScrollCallback>();
