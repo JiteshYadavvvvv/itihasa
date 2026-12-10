@@ -109,6 +109,9 @@ function bootstrap(): void {
   scrollManager.refresh();
 
   const jumpToEpoch = (epochId: EpochId): void => {
+    if (!preloader.entered) {
+      return;
+    }
     if (splineCamera.isInspecting) {
       endInspection();
     }
@@ -165,6 +168,9 @@ function bootstrap(): void {
   };
 
   const handlePointerMove = (event: PointerEvent): void => {
+    if (!preloader.entered) {
+      return;
+    }
     updatePointerNdc(event);
     const hit = chambers.raycastArtifact(ndc, engine.camera);
     const hoveredId = hit ? hit.spec.id : null;
@@ -179,6 +185,9 @@ function bootstrap(): void {
   };
 
   const handleCanvasClick = (event: MouseEvent): void => {
+    if (!preloader.entered) {
+      return;
+    }
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     ndc.x = (event.clientX / w) * 2 - 1;

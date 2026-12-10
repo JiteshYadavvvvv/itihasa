@@ -48,6 +48,10 @@ export class Preloader {
     this.setProgress(1);
   }
 
+  public get entered(): boolean {
+    return this.isEntered;
+  }
+
   public setProgress(normalized: number): void {
     if (this.progressFill) {
       const clamped = Math.min(Math.max(normalized, 0), 1);

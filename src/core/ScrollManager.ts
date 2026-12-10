@@ -28,6 +28,7 @@ export class ScrollManager {
   private readonly callbacks = new Set<ScrollCallback>();
   private readonly tickerCallback: (time: number) => void;
   private readonly handleLenisScrollBound: () => void;
+  private readonly handleResizeBound: () => void;
   private readonly defaultLerp: number;
   private reducedMotion = false;
   private isDisposed = false;
@@ -47,7 +48,9 @@ export class ScrollManager {
     }
 
     this.handleLenisScrollBound = this.handleLenisScroll.bind(this);
+    this.handleResizeBound = this.refresh.bind(this);
     this.lenis.on('scroll', this.handleLenisScrollBound);
+    window.addEventListener('resize', this.handleResizeBound, { passive: true });
 
     this.tickerCallback = (time: number): void => {
       this.lenis.raf(time * 1000);
@@ -62,18 +65,20 @@ export class ScrollManager {
     return {
       scroll: this.lenis.scroll,
       limit: this.lenis.limit,
-      progress: this.lenis.progress,
-      velocity: this.lenis.velocity,
+      progress: this.progress,
+      velocity: this.velocity,
       direction: this.lenis.direction,
     };
   }
 
   public get progress(): number {
-    return this.lenis.progress;
+    const raw = this.lenis.progress;
+    return Number.isFinite(raw) ? raw : 0;
   }
 
   public get velocity(): number {
-    return this.lenis.velocity;
+    const raw = this.lenis.velocity;
+    return Number.isFinite(raw) ? raw : 0;
   }
 
   public onScroll(callback: ScrollCallback): () => void {
@@ -129,6 +134,7 @@ export class ScrollManager {
       return;
     }
     this.isDisposed = true;
+    window.removeEventListener('resize', this.handleResizeBound);
     gsap.ticker.remove(this.tickerCallback);
     this.lenis.off('scroll', this.handleLenisScrollBound);
     this.lenis.destroy();
