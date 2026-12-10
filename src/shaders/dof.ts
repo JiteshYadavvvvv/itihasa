@@ -78,8 +78,8 @@ export const DepthOfFieldShader: DepthOfFieldShaderDefinition = {
       }
 
       vec2 centered = vUv - 0.5;
-      float edge = clamp(dot(centered, centered) * uVignetteStrength * 2.2, 0.0, 0.16);
-      color.rgb = mix(color.rgb, vec3(0.92, 0.88, 0.81), edge);
+      float edge = clamp(dot(centered, centered) * uVignetteStrength * 2.4, 0.0, 0.28);
+      color.rgb = mix(color.rgb, vec3(0.055, 0.045, 0.036), edge);
 
       gl_FragColor = color;
       #include <tonemapping_fragment>

@@ -17,7 +17,7 @@ export interface ArtifactHandle {
 }
 
 interface DynamicUpdaters {
-  skyMaterial: THREE.ShaderMaterial | null;
+  waterMesh: THREE.Mesh | null;
   waterMaterial: THREE.ShaderMaterial | null;
   dustMaterial: THREE.ShaderMaterial | null;
   reliefMaterials: THREE.ShaderMaterial[];
@@ -33,6 +33,12 @@ interface DynamicUpdaters {
     reel: VisualReelTexture;
     zPosition: number;
   }>;
+  diyas: Array<{
+    group: THREE.Group;
+    light: THREE.PointLight | null;
+    baseY: number;
+    phase: number;
+  }>;
   astrolabeRete: THREE.Group | null;
 }
 
@@ -46,7 +52,7 @@ export class Chambers {
   private readonly stoneNormal: THREE.CanvasTexture;
 
   private readonly dynamic: DynamicUpdaters = {
-    skyMaterial: null,
+    waterMesh: null,
     waterMaterial: null,
     dustMaterial: null,
     reliefMaterials: [],
@@ -56,6 +62,7 @@ export class Chambers {
     sunbeamMaterials: [],
     eraPortals: [],
     visualReels: [],
+    diyas: [],
     astrolabeRete: null,
   };
 
@@ -73,6 +80,8 @@ export class Chambers {
 
     this.buildSkyDome();
     this.buildCorridorArchitecture();
+    this.buildWaterChannel();
+    this.buildFloatingDiyas();
     this.buildHangingFoliage();
     this.buildSunbeams();
     this.buildDustMotes(maxDpr);
@@ -83,6 +92,21 @@ export class Chambers {
     }
 
     scene.add(this.root);
+  }
+
+  public getWaterSurface(): {
+    mesh: THREE.Mesh;
+    material: THREE.ShaderMaterial;
+    height: number;
+  } | null {
+    if (!this.dynamic.waterMesh || !this.dynamic.waterMaterial) {
+      return null;
+    }
+    return {
+      mesh: this.dynamic.waterMesh,
+      material: this.dynamic.waterMaterial,
+      height: 0.04,
+    };
   }
 
   public getArtifactHandle(artifactId: string): ArtifactHandle | undefined {
@@ -161,7 +185,7 @@ export class Chambers {
       }
       if (portal.material.uniforms['uProximity']) {
         const dist = Math.abs(cameraZ - portal.zPosition);
-        const proximity = THREE.MathUtils.clamp(1.15 - dist / 22, 0.12, 0.75);
+        const proximity = THREE.MathUtils.clamp(1.15 - dist / 22, 0.12, 0.72);
         portal.material.uniforms['uProximity'].value = proximity;
       }
     }
@@ -198,6 +222,14 @@ export class Chambers {
       }
     }
 
+    for (const diya of this.dynamic.diyas) {
+      diya.group.position.y = diya.baseY + Math.sin(elapsed * 1.4 + diya.phase) * 0.012;
+      diya.group.rotation.y = Math.sin(elapsed * 0.4 + diya.phase) * 0.15;
+      if (diya.light) {
+        diya.light.intensity = 1.65 + Math.sin(elapsed * 5.2 + diya.phase) * 0.28;
+      }
+    }
+
     if (this.dynamic.astrolabeRete) {
       this.dynamic.astrolabeRete.rotation.z = elapsed * 0.08;
     }
@@ -206,7 +238,7 @@ export class Chambers {
       const isHovered = this.hoveredId === id;
       const isActive = this.activeId === id;
       const frameMat = handle.plinthFrame.material as THREE.LineBasicMaterial;
-      const targetOpacity = isActive ? 0.92 : isHovered ? 0.68 : 0.2;
+      const targetOpacity = isActive ? 0.92 : isHovered ? 0.68 : 0.24;
       frameMat.opacity = THREE.MathUtils.lerp(frameMat.opacity, targetOpacity, 0.14);
 
       const targetScale = isActive ? 1.05 : isHovered ? 1.025 : 1.0;
@@ -238,11 +270,11 @@ export class Chambers {
       new THREE.MeshStandardMaterial({
         color,
         roughness,
-        metalness: 0.03,
+        metalness: 0.04,
         bumpMap: this.plasterBump,
-        bumpScale: 0.02,
+        bumpScale: 0.022,
         normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.45, 0.45),
+        normalScale: new THREE.Vector2(0.5, 0.5),
       })
     );
   }
@@ -266,16 +298,15 @@ export class Chambers {
         vertexShader: SHADERS.skyVert,
         fragmentShader: SHADERS.skyFrag,
         uniforms: {
-          uZenithColor: { value: new THREE.Color(0xe6dccb) },
-          uHorizonColor: { value: new THREE.Color(0xf6ead6) },
-          uSunColor: { value: new THREE.Color(0xfff1cf) },
-          uSunDir: { value: new THREE.Vector3(0.45, 0.28, -0.85) },
+          uZenithColor: { value: new THREE.Color(0x28211a) },
+          uHorizonColor: { value: new THREE.Color(0x8e6f4a) },
+          uSunColor: { value: new THREE.Color(0xffe1a8) },
+          uSunDir: { value: new THREE.Vector3(0.35, 0.25, -0.9) },
         },
         side: THREE.BackSide,
         depthWrite: false,
       })
     );
-    this.dynamic.skyMaterial = skyMat;
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
     skyMesh.position.set(0, 0, -52);
     this.root.add(skyMesh);
@@ -310,7 +341,7 @@ export class Chambers {
     hole.closePath();
     shape.holes.push(hole);
 
-    const geo = this.track(
+    return this.track(
       new THREE.ExtrudeGeometry(shape, {
         depth,
         bevelEnabled: true,
@@ -320,48 +351,153 @@ export class Chambers {
         curveSegments: 32,
       })
     );
-    return geo;
   }
 
   private buildCorridorArchitecture(): void {
     const totalLength = EPOCHS.length * 32;
     const centerZ = -totalLength * 0.42;
 
-    const floorGeo = this.track(new THREE.PlaneGeometry(38, totalLength));
-    const floorMat = this.createStoneMaterial(0xe7dfd0, 0.9);
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, centerZ);
-    floor.receiveShadow = true;
-    this.root.add(floor);
+    const subFloorGeo = this.track(new THREE.PlaneGeometry(32, totalLength));
+    const subFloorMat = this.createStoneMaterial(0x1b1713, 0.92);
+    const subFloor = new THREE.Mesh(subFloorGeo, subFloorMat);
+    subFloor.rotation.x = -Math.PI / 2;
+    subFloor.position.set(0, -0.04, centerZ);
+    subFloor.receiveShadow = true;
+    this.root.add(subFloor);
 
-    const galleryWallMat = this.createPlasterMaterial(0xdfd6c6, 0.9);
-    const wallGeo = this.track(new THREE.BoxGeometry(0.85, 6.2, totalLength));
-    for (const side of [-7.6, 7.6]) {
+    const timberWalkwayGeo = this.track(new THREE.BoxGeometry(3.2, 0.12, totalLength));
+    const timberWalkwayMat = this.createStoneMaterial(0x3b2d22, 0.84);
+    for (const side of [-3.65, 3.65]) {
+      const walkway = new THREE.Mesh(timberWalkwayGeo, timberWalkwayMat);
+      walkway.position.set(side, 0.06, centerZ);
+      walkway.receiveShadow = true;
+      walkway.castShadow = true;
+      this.root.add(walkway);
+    }
+
+    const curbGeo = this.track(new THREE.BoxGeometry(0.28, 0.16, totalLength));
+    const curbMat = this.createStoneMaterial(0x7c6c58, 0.86);
+    for (const side of [-2.12, 2.12]) {
+      const curb = new THREE.Mesh(curbGeo, curbMat);
+      curb.position.set(side, 0.08, centerZ);
+      curb.receiveShadow = true;
+      curb.castShadow = true;
+      this.root.add(curb);
+    }
+
+    const galleryWallMat = this.createPlasterMaterial(0x28221c, 0.9);
+    const wallGeo = this.track(new THREE.BoxGeometry(0.85, 6.4, totalLength));
+    for (const side of [-5.65, 5.65]) {
       const wall = new THREE.Mesh(wallGeo, galleryWallMat);
-      wall.position.set(side, 3.1, centerZ);
+      wall.position.set(side, 3.2, centerZ);
       wall.receiveShadow = true;
       this.root.add(wall);
     }
 
-    const colonnadeArchGeo = this.createArchGeometry(7.2, 6.0, 3.35, 3.1, 5.05, 0.52, false);
-    const stoneMat = this.createStoneMaterial(0xdad0be, 0.86);
-    for (let z = 6.2; z >= -114; z -= 6.5) {
-      const arch = new THREE.Mesh(colonnadeArchGeo, stoneMat);
+    const heroSandstoneMat = this.createStoneMaterial(0xb4906a, 0.85);
+    const heroArchGeo = this.createArchGeometry(6.6, 6.0, 2.9, 2.9, 4.95, 0.65, false);
+    const heroArch = new THREE.Mesh(heroArchGeo, heroSandstoneMat);
+    heroArch.position.set(0, 0, 6.2);
+    heroArch.castShadow = true;
+    heroArch.receiveShadow = true;
+    this.root.add(heroArch);
+
+    const corridorArchGeo = this.createArchGeometry(6.2, 6.1, 3.1, 3.0, 4.95, 0.52, false);
+    const corridorStoneMat = this.createStoneMaterial(0x524537, 0.88);
+    for (let z = 0.0; z >= -114; z -= 6.5) {
+      const arch = new THREE.Mesh(corridorArchGeo, corridorStoneMat);
       arch.position.set(0, 0, z);
       arch.castShadow = true;
       arch.receiveShadow = true;
       this.root.add(arch);
     }
+  }
 
-    const curbGeo = this.track(new THREE.BoxGeometry(0.45, 0.14, totalLength));
-    const curbMat = this.createStoneMaterial(0xcbbca6, 0.88);
-    for (const side of [-3.55, 3.55]) {
-      const curb = new THREE.Mesh(curbGeo, curbMat);
-      curb.position.set(side, 0.07, centerZ);
-      curb.receiveShadow = true;
-      curb.castShadow = true;
-      this.root.add(curb);
+  private buildWaterChannel(): void {
+    const channelLength = 132;
+    const waterGeo = this.track(new THREE.PlaneGeometry(4.0, channelLength, 32, 180));
+    const waterMat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.waterVert,
+        fragmentShader: SHADERS.waterFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uRippleAmplitude: { value: 0.018 },
+          uReflectionMatrix: { value: new THREE.Matrix4() },
+          uReflectionMap: { value: null },
+          uHasReflection: { value: 0 },
+          uDeepColor: { value: new THREE.Color(0x0d1213) },
+          uCausticColor: { value: new THREE.Color(0xe6be7a) },
+          uEdgeColor: { value: new THREE.Color(0x70563c) },
+        },
+        transparent: true,
+      })
+    );
+
+    const water = new THREE.Mesh(waterGeo, waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, 0.04, -56);
+    water.name = 'gallery-water-channel';
+    this.root.add(water);
+
+    this.dynamic.waterMesh = water;
+    this.dynamic.waterMaterial = waterMat;
+  }
+
+  private buildFloatingDiyas(): void {
+    const bowlMat = this.createStoneMaterial(0x8a482d, 0.8);
+    const petalMat = this.createPlasterMaterial(0xd9c2a3, 0.82);
+    const flameMat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd280,
+      })
+    );
+
+    const bowlGeo = this.track(new THREE.CylinderGeometry(0.11, 0.07, 0.045, 10));
+    const flameGeo = this.track(new THREE.OctahedronGeometry(0.028, 0));
+    const petalShape = new THREE.Shape();
+    petalShape.moveTo(0, 0);
+    petalShape.quadraticCurveTo(0.055, 0.04, 0, 0.11);
+    petalShape.quadraticCurveTo(-0.055, 0.04, 0, 0);
+    const petalGeo = this.track(new THREE.ShapeGeometry(petalShape));
+
+    for (let i = 0; i < 18; i++) {
+      const zPos = 1.6 - i * 6.4;
+      const side = i % 2 === 0 ? -1.48 : 1.48;
+      const group = new THREE.Group();
+      group.position.set(side + Math.sin(i * 1.7) * 0.18, 0.055, zPos);
+
+      const bowl = new THREE.Mesh(bowlGeo, bowlMat);
+      group.add(bowl);
+
+      for (let p = 0; p < 6; p++) {
+        const angle = (p / 6) * Math.PI * 2;
+        const petal = new THREE.Mesh(petalGeo, petalMat);
+        petal.rotation.x = -Math.PI / 2 + 0.25;
+        petal.rotation.z = angle;
+        petal.position.set(Math.sin(angle) * 0.06, 0.015, Math.cos(angle) * 0.06);
+        group.add(petal);
+      }
+
+      const flame = new THREE.Mesh(flameGeo, flameMat);
+      flame.scale.set(0.7, 1.5, 0.7);
+      flame.position.y = 0.045;
+      group.add(flame);
+
+      let light: THREE.PointLight | null = null;
+      if (i % 2 === 0) {
+        light = new THREE.PointLight(0xffc978, 1.65, 6.5, 2.0);
+        light.position.y = 0.14;
+        group.add(light);
+      }
+
+      this.root.add(group);
+      this.dynamic.diyas.push({
+        group,
+        light,
+        baseY: 0.055,
+        phase: i * 1.2,
+      });
     }
   }
 
@@ -379,12 +515,12 @@ export class Chambers {
       side: 'left' | 'right';
       opacity: number;
     }> = [
-      { x: -2.4, y: 3.3, z: 7.4, rotY: 0.12, side: 'left', opacity: 0.82 },
-      { x: 2.5, y: 3.45, z: 6.2, rotY: -0.14, side: 'right', opacity: 0.78 },
-      { x: -2.8, y: 3.5, z: -10.5, rotY: 0.16, side: 'left', opacity: 0.72 },
-      { x: 2.75, y: 3.35, z: -36.5, rotY: -0.15, side: 'right', opacity: 0.72 },
-      { x: -2.7, y: 3.4, z: -62.5, rotY: 0.14, side: 'left', opacity: 0.7 },
-      { x: 2.7, y: 3.45, z: -88.5, rotY: -0.14, side: 'right', opacity: 0.68 },
+      { x: -2.2, y: 3.15, z: 7.55, rotY: 0.12, side: 'left', opacity: 0.94 },
+      { x: 2.3, y: 3.3, z: 6.9, rotY: -0.14, side: 'right', opacity: 0.92 },
+      { x: -2.6, y: 3.45, z: -10.5, rotY: 0.16, side: 'left', opacity: 0.78 },
+      { x: 2.65, y: 3.35, z: -36.5, rotY: -0.15, side: 'right', opacity: 0.76 },
+      { x: -2.6, y: 3.4, z: -62.5, rotY: 0.14, side: 'left', opacity: 0.75 },
+      { x: 2.6, y: 3.45, z: -88.5, rotY: -0.14, side: 'right', opacity: 0.74 },
     ];
 
     placements.forEach((p, idx) => {
@@ -395,10 +531,10 @@ export class Chambers {
           uniforms: {
             uTime: { value: 0 },
             uPhase: { value: idx * 1.35 },
-            uSwayAmplitude: { value: 0.16 },
+            uSwayAmplitude: { value: 0.15 },
             uMap: { value: p.side === 'left' ? leftTex : rightTex },
-            uSilhouetteColor: { value: new THREE.Color(0x3a372f) },
-            uRimColor: { value: new THREE.Color(0xcab48c) },
+            uSilhouetteColor: { value: new THREE.Color(0x161511) },
+            uRimColor: { value: new THREE.Color(0xd2a86a) },
             uOpacity: { value: p.opacity },
           },
           transparent: true,
@@ -416,18 +552,18 @@ export class Chambers {
   }
 
   private buildSunbeams(): void {
-    const beamGeo = this.track(new THREE.PlaneGeometry(3.8, 10.5, 1, 1));
+    const beamGeo = this.track(new THREE.PlaneGeometry(3.6, 10.5, 1, 1));
 
-    for (let i = 0; i < 12; i++) {
-      const zPos = 4.5 - i * 9.8;
+    for (let i = 0; i < 10; i++) {
+      const zPos = 5.4 - i * 11.2;
       const mat = this.track(
         new THREE.ShaderMaterial({
           vertexShader: SHADERS.sunbeamVert,
           fragmentShader: SHADERS.sunbeamFrag,
           uniforms: {
             uTime: { value: 0 },
-            uBeamColor: { value: new THREE.Color(0xfff1cf) },
-            uIntensity: { value: 0.17 },
+            uBeamColor: { value: new THREE.Color(0xffe1a6) },
+            uIntensity: { value: i === 0 ? 0.24 : 0.13 },
             uSeed: { value: i * 2.3 },
           },
           transparent: true,
@@ -439,9 +575,9 @@ export class Chambers {
       this.dynamic.sunbeamMaterials.push(mat);
 
       const beam = new THREE.Mesh(beamGeo, mat);
-      beam.position.set(i % 2 === 0 ? 1.15 : -0.9, 3.1, zPos);
-      beam.rotation.z = 0.42;
-      beam.rotation.y = i % 2 === 0 ? -0.28 : 0.28;
+      beam.position.set(i % 2 === 0 ? 0.95 : -0.85, 3.0, zPos);
+      beam.rotation.z = 0.38;
+      beam.rotation.y = i % 2 === 0 ? -0.25 : 0.25;
       this.root.add(beam);
     }
   }
@@ -454,7 +590,7 @@ export class Chambers {
     const speeds = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 6.8;
+      positions[i * 3] = (Math.random() - 0.5) * 6.4;
       positions[i * 3 + 1] = Math.random() * 4.4 + 0.35;
       positions[i * 3 + 2] = 8 - Math.random() * 124;
 
@@ -478,8 +614,8 @@ export class Chambers {
           uTime: { value: 0 },
           uPixelRatio: { value: pixelRatio },
           uScrollVelocity: { value: 0 },
-          uDustColor: { value: new THREE.Color(0xfff2d2) },
-          uAccentColor: { value: new THREE.Color(0xe6be8a) },
+          uDustColor: { value: new THREE.Color(0xffe6b8) },
+          uAccentColor: { value: new THREE.Color(0xdca864) },
         },
         transparent: true,
         depthWrite: false,
@@ -509,10 +645,10 @@ export class Chambers {
           fragmentShader: SHADERS.eraPortalFrag,
           uniforms: {
             uTime: { value: 0 },
-            uProximity: { value: 0.25 },
-            uColorA: { value: new THREE.Color(current.palette.plaster) },
-            uColorB: { value: new THREE.Color(next.palette.plaster) },
-            uAccentColor: { value: new THREE.Color(0xe8d9be) },
+            uProximity: { value: 0.22 },
+            uColorA: { value: new THREE.Color(0x3b3126) },
+            uColorB: { value: new THREE.Color(0x2d261f) },
+            uAccentColor: { value: new THREE.Color(0xc89a64) },
           },
           transparent: true,
           depthWrite: false,
@@ -531,41 +667,56 @@ export class Chambers {
     }
   }
 
-  private buildVisualReelDisplay(
+  private buildWallPlateFrame(
     chamberGroup: THREE.Group,
     epoch: EpochSpec,
-    x: number,
-    z: number,
-    rotY: number
+    side: -1 | 1,
+    zOffset: number
   ): void {
     const reel = new VisualReelTexture(epoch);
     this.dynamic.visualReels.push({
       reel,
-      zPosition: epoch.chamberZ + z,
+      zPosition: epoch.chamberZ + zOffset,
     });
 
     const frameGroup = new THREE.Group();
-    frameGroup.position.set(x, 1.85, z);
-    frameGroup.rotation.y = rotY;
+    frameGroup.position.set(side * 5.08, 2.15, zOffset);
+    frameGroup.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
 
-    const screenGeo = this.track(new THREE.PlaneGeometry(2.1, 1.32));
+    const screenGeo = this.track(new THREE.PlaneGeometry(2.3, 1.45));
     const screenMat = this.track(
       new THREE.MeshStandardMaterial({
         map: reel.texture,
-        roughness: 0.88,
-        metalness: 0.02,
+        roughness: 0.72,
+        metalness: 0.04,
       })
     );
     const screen = new THREE.Mesh(screenGeo, screenMat);
-    screen.position.z = 0.04;
+    screen.position.z = 0.05;
     frameGroup.add(screen);
 
-    const backingGeo = this.track(new THREE.BoxGeometry(2.26, 1.48, 0.07));
-    const backingMat = this.createStoneMaterial(0xd8cfbe, 0.86);
-    const backing = new THREE.Mesh(backingGeo, backingMat);
+    const walnutGeo = this.track(new THREE.BoxGeometry(2.48, 1.64, 0.08));
+    const walnutMat = this.createStoneMaterial(0x2a1f16, 0.7);
+    const backing = new THREE.Mesh(walnutGeo, walnutMat);
     backing.castShadow = true;
     backing.receiveShadow = true;
     frameGroup.add(backing);
+
+    const hoodGeo = this.track(new THREE.BoxGeometry(0.95, 0.06, 0.22));
+    const brassMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x9c7b4c,
+        roughness: 0.35,
+        metalness: 0.8,
+      })
+    );
+    const hood = new THREE.Mesh(hoodGeo, brassMat);
+    hood.position.set(0, 0.96, 0.16);
+    frameGroup.add(hood);
+
+    const pictureLight = new THREE.PointLight(0xffdca3, 4.8, 7.5, 1.7);
+    pictureLight.position.set(0, 0.88, 0.65);
+    frameGroup.add(pictureLight);
 
     chamberGroup.add(frameGroup);
   }
@@ -585,14 +736,10 @@ export class Chambers {
 
     builderMap[epoch.id](chamberGroup, epoch);
 
-    const isEven = EPOCHS.indexOf(epoch) % 2 === 0;
-    this.buildVisualReelDisplay(
-      chamberGroup,
-      epoch,
-      isEven ? 3.85 : -3.85,
-      1.55,
-      isEven ? -0.48 : 0.48
-    );
+    const idx = EPOCHS.indexOf(epoch);
+    const side: -1 | 1 = idx % 2 === 0 ? 1 : -1;
+    this.buildWallPlateFrame(chamberGroup, epoch, side, 0.9);
+    this.buildWallPlateFrame(chamberGroup, epoch, (side * -1) as -1 | 1, -2.8);
 
     this.root.add(chamberGroup);
   }
@@ -609,18 +756,22 @@ export class Chambers {
     artifactRoot.position.set(ax, ay, az);
     artifactRoot.add(artifactContent);
 
+    const artifactSpot = new THREE.PointLight(0xffdfa8, 4.2, 6.8, 1.8);
+    artifactSpot.position.set(0.6, 1.8, 0.9);
+    artifactRoot.add(artifactSpot);
+
     const frameGeo = this.track(
       new THREE.EdgesGeometry(this.track(new THREE.BoxGeometry(1.42, 0.02, 1.42)))
     );
     const frameMat = this.track(
       new THREE.LineBasicMaterial({
-        color: 0xb84a27,
+        color: 0xd9a86c,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.24,
       })
     );
     const plinthFrame = new THREE.LineSegments(frameGeo, frameMat);
-    plinthFrame.position.y = -ay + 0.025;
+    plinthFrame.position.y = -ay + 0.055;
     artifactRoot.add(plinthFrame);
 
     const hitGeo = this.track(new THREE.BoxGeometry(hitSize[0], hitSize[1], hitSize[2]));
@@ -656,49 +807,14 @@ export class Chambers {
   }
 
   private buildIndusChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.86);
-    const plasterMat = this.createPlasterMaterial(epoch.palette.plaster, 0.9);
+    const stoneMat = this.createStoneMaterial(0x8e7961, 0.86);
     const terracottaMat = this.createStoneMaterial(epoch.palette.accent, 0.82);
 
-    const stepCount = 4;
-    for (let i = 0; i < stepCount; i++) {
-      const span = 6.6 - i * 0.95;
-      const stepHeight = 0.16;
-      const geo = this.track(new THREE.BoxGeometry(span, stepHeight, span * 0.92));
-      const mesh = new THREE.Mesh(geo, i % 2 === 0 ? plasterMat : stoneMat);
-      mesh.position.set(0, (stepCount - 1 - i) * stepHeight * 0.5 - 0.1, -1.2);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-
-    const waterGeo = this.track(new THREE.PlaneGeometry(4.2, 3.8, 44, 44));
-    const waterMat = this.track(
-      new THREE.ShaderMaterial({
-        vertexShader: SHADERS.waterVert,
-        fragmentShader: SHADERS.waterFrag,
-        uniforms: {
-          uTime: { value: 0 },
-          uRippleAmplitude: { value: 0.02 },
-          uDeepColor: { value: new THREE.Color(0x4b5d62) },
-          uCausticColor: { value: new THREE.Color(0xf6ecd8) },
-          uEdgeColor: { value: new THREE.Color(0xb84a27) },
-        },
-        transparent: true,
-      })
-    );
-    this.dynamic.waterMaterial = waterMat;
-
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, 0.25, -1.2);
-    group.add(water);
-
     const plinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.28, 0.92, 1.28)),
+      this.track(new THREE.BoxGeometry(1.36, 0.9, 1.36)),
       stoneMat
     );
-    plinth.position.set(0, 0.46, -1.2);
+    plinth.position.set(0, 0.45, -1.2);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     group.add(plinth);
@@ -710,10 +826,10 @@ export class Chambers {
         fragmentShader: SHADERS.reliefChiselFrag,
         uniforms: {
           uTime: { value: 0 },
-          uBaseColor: { value: new THREE.Color(0xdad1c1) },
-          uChiselColor: { value: new THREE.Color(0x887b69) },
-          uHighlightColor: { value: new THREE.Color(0xf5f1e8) },
-          uLightPos: { value: new THREE.Vector3(6, 10, epoch.chamberZ + 5) },
+          uBaseColor: { value: new THREE.Color(0xd2c4ae) },
+          uChiselColor: { value: new THREE.Color(0x5d5041) },
+          uHighlightColor: { value: new THREE.Color(0xffe7ba) },
+          uLightPos: { value: new THREE.Vector3(3, 6, epoch.chamberZ + 3) },
         },
       })
     );
@@ -739,17 +855,17 @@ export class Chambers {
   }
 
   private buildClassicalChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.85);
+    const stoneMat = this.createStoneMaterial(0x7c6f5e, 0.85);
     const carvedMat = this.track(
       new THREE.ShaderMaterial({
         vertexShader: SHADERS.surfaceVert,
         fragmentShader: SHADERS.reliefChiselFrag,
         uniforms: {
           uTime: { value: 0 },
-          uBaseColor: { value: new THREE.Color(0xd5cab8) },
-          uChiselColor: { value: new THREE.Color(0x918472) },
-          uHighlightColor: { value: new THREE.Color(0xf5f1e8) },
-          uLightPos: { value: new THREE.Vector3(6, 10, epoch.chamberZ + 5) },
+          uBaseColor: { value: new THREE.Color(0xcabca6) },
+          uChiselColor: { value: new THREE.Color(0x52483b) },
+          uHighlightColor: { value: new THREE.Color(0xffe5b8) },
+          uLightPos: { value: new THREE.Vector3(3, 6, epoch.chamberZ + 3) },
         },
       })
     );
@@ -757,13 +873,13 @@ export class Chambers {
 
     const bronzeMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x7c5c3e,
-        roughness: 0.36,
-        metalness: 0.72,
+        color: 0x9b7748,
+        roughness: 0.34,
+        metalness: 0.78,
       })
     );
 
-    const apseArchGeo = this.createArchGeometry(3.4, 4.9, 2.2, 2.5, 4.1, 0.44, false);
+    const apseArchGeo = this.createArchGeometry(3.3, 4.9, 2.2, 2.5, 4.1, 0.44, false);
     const apseArch = new THREE.Mesh(apseArchGeo, carvedMat);
     apseArch.position.set(0, 0, -4.6);
     apseArch.castShadow = true;
@@ -818,11 +934,11 @@ export class Chambers {
   }
 
   private buildMughalChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.85);
-    const plasterMat = this.createPlasterMaterial(epoch.palette.plaster, 0.9);
+    const stoneMat = this.createStoneMaterial(0x88755e, 0.85);
+    const plasterMat = this.createPlasterMaterial(0x6e5d4a, 0.9);
     const terracottaMat = this.createStoneMaterial(epoch.palette.accent, 0.8);
 
-    const mehrabGeo = this.createArchGeometry(3.45, 5.1, 2.35, 2.8, 4.45, 0.45, true);
+    const mehrabGeo = this.createArchGeometry(3.4, 5.1, 2.35, 2.8, 4.45, 0.45, true);
     for (const zPos of [1.8, -4.4]) {
       const mehrab = new THREE.Mesh(mehrabGeo, stoneMat);
       mehrab.position.set(0, 0, zPos);
@@ -833,7 +949,7 @@ export class Chambers {
 
     const barGeoV = this.track(new THREE.BoxGeometry(0.055, 3.2, 0.08));
     const barGeoH = this.track(new THREE.BoxGeometry(0.08, 0.055, 3.6));
-    for (const side of [-4.05, 4.05]) {
+    for (const side of [-3.9, 3.9]) {
       const jaaliGroup = new THREE.Group();
       jaaliGroup.position.set(side, 1.85, -1.1);
       for (let i = -3; i <= 3; i++) {
@@ -853,7 +969,7 @@ export class Chambers {
 
     const plinth = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.3, 0.88, 1.3)),
-      plasterMat
+      stoneMat
     );
     plinth.position.set(0, 0.44, -1.1);
     plinth.castShadow = true;
@@ -863,7 +979,7 @@ export class Chambers {
     const astrolabeGroup = new THREE.Group();
     const brassMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x9c7b4c,
+        color: 0xa5814f,
         roughness: 0.34,
         metalness: 0.78,
       })
@@ -917,7 +1033,7 @@ export class Chambers {
   }
 
   private buildSwarajChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.86);
+    const stoneMat = this.createStoneMaterial(0x7c7265, 0.86);
 
     const bannerGeo = this.track(new THREE.PlaneGeometry(1.12, 3.6, 12, 24));
     for (let i = 0; i < 4; i++) {
@@ -930,9 +1046,9 @@ export class Chambers {
             uWindStrength: { value: 0.12 },
             uScrollVelocity: { value: 0 },
             uPhase: { value: i * 1.4 },
-            uClothColor: { value: new THREE.Color(0xf2ece0) },
+            uClothColor: { value: new THREE.Color(0xd9cfbe) },
             uAccentColor: { value: new THREE.Color(0xb84a27) },
-            uLightPos: { value: new THREE.Vector3(6, 10, epoch.chamberZ + 5) },
+            uLightPos: { value: new THREE.Vector3(3, 6, epoch.chamberZ + 3) },
           },
           side: THREE.DoubleSide,
           transparent: true,
@@ -958,8 +1074,8 @@ export class Chambers {
     group.add(museumPlinth);
 
     const plaqueGroup = new THREE.Group();
-    const teakMat = this.createStoneMaterial(0x6f472b, 0.72);
-    const linenMat = this.createPlasterMaterial(0xf2ece0, 0.92);
+    const teakMat = this.createStoneMaterial(0x613e25, 0.72);
+    const linenMat = this.createPlasterMaterial(0xdfd6c5, 0.92);
 
     const backing = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.18, 0.98, 0.14)),
@@ -986,33 +1102,33 @@ export class Chambers {
         fragmentShader: SHADERS.blueprintFrag,
         uniforms: {
           uTime: { value: 0 },
-          uTransition: { value: 0.35 },
-          uPaperColor: { value: new THREE.Color(0xf5f1e8) },
-          uConcreteColor: { value: new THREE.Color(epoch.palette.stone) },
-          uInkColor: { value: new THREE.Color(0x161513) },
+          uTransition: { value: 0.45 },
+          uPaperColor: { value: new THREE.Color(0x2d2822) },
+          uConcreteColor: { value: new THREE.Color(0x68635c) },
+          uInkColor: { value: new THREE.Color(0xd8c3a0) },
           uAccentColor: { value: new THREE.Color(0xb84a27) },
-          uLightPos: { value: new THREE.Vector3(6, 12, epoch.chamberZ + 5) },
+          uLightPos: { value: new THREE.Vector3(3, 8, epoch.chamberZ + 3) },
         },
         transparent: true,
       })
     );
     this.dynamic.blueprintMaterial = concreteMat;
 
-    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.88);
+    const stoneMat = this.createStoneMaterial(0x6e6961, 0.88);
     const terracottaMat = this.createStoneMaterial(epoch.palette.accent, 0.8);
 
     for (let l = 0; l < 6; l++) {
       const louver = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(9.6, 0.38, 0.28)),
+        this.track(new THREE.BoxGeometry(9.2, 0.38, 0.28)),
         concreteMat
       );
-      louver.position.set(0, 5.5, 2.2 - l * 1.4);
+      louver.position.set(0, 5.4, 2.2 - l * 1.4);
       louver.rotation.x = 0.28;
       louver.castShadow = true;
       group.add(louver);
     }
 
-    const portalArchGeo = this.createArchGeometry(3.45, 5.2, 2.35, 3.6, 3.6, 0.6, false);
+    const portalArchGeo = this.createArchGeometry(3.4, 5.2, 2.35, 3.6, 3.6, 0.6, false);
     const concretePortal = new THREE.Mesh(portalArchGeo, concreteMat);
     concretePortal.position.set(0, 0, -4.4);
     concretePortal.castShadow = true;
@@ -1031,7 +1147,7 @@ export class Chambers {
     const plaqueGroup = new THREE.Group();
     const aluminumMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xc9c5bc,
+        color: 0xb0aba2,
         roughness: 0.38,
         metalness: 0.65,
       })

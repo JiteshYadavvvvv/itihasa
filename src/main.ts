@@ -10,6 +10,7 @@ import {
 } from './core';
 import { EPOCHS, type EpochId } from './data';
 import {
+  AllWorksOverlay,
   ArtifactDrawer,
   CustomCursor,
   EditorialOverlay,
@@ -53,6 +54,8 @@ function bootstrap(): void {
       return;
     }
 
+    allWorksOverlay.close();
+
     if (handle && splineCamera) {
       const worldPos = handle.getWorldPosition();
       splineCamera.inspectArtifact(spec, worldPos);
@@ -65,6 +68,10 @@ function bootstrap(): void {
   };
 
   const endInspection = (): void => {
+    if (allWorksOverlay.isOpen) {
+      allWorksOverlay.close();
+      return;
+    }
     const isInspecting = (splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen;
     if (!isInspecting) {
       return;
@@ -94,6 +101,7 @@ function bootstrap(): void {
     if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
       endInspection();
     }
+    allWorksOverlay.close();
     const section = editorialOverlay.getSectionForEpoch(epochId);
     if (!section) {
       return;
@@ -107,9 +115,42 @@ function bootstrap(): void {
     }
   };
 
+  const allWorksOverlay = new AllWorksOverlay({
+    epochs: EPOCHS,
+    onSelectEpoch: jumpToEpoch,
+    onInspectArtifact: beginInspection,
+  });
+
   timelineHud = new TimelineHUD({
     epochs: EPOCHS,
     onSelectEpoch: jumpToEpoch,
+    onSelectGallery: () => {
+      if (!preloader?.entered) {
+        return;
+      }
+      if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
+        endInspection();
+      }
+      allWorksOverlay.close();
+      const firstSection = editorialOverlay.getSectionForEpoch('indus-valley');
+      if (firstSection && scrollManager) {
+        scrollManager.scrollTo(firstSection);
+      } else {
+        firstSection?.scrollIntoView({ behavior: 'smooth' });
+      }
+    },
+    onSelectSacredWaters: () => {
+      jumpToEpoch('indus-valley');
+    },
+    onToggleAllWorks: () => {
+      if (!preloader?.entered) {
+        return;
+      }
+      allWorksOverlay.toggle();
+    },
+    onSkipPrologue: () => {
+      jumpToEpoch('indus-valley');
+    },
     onToggleAudio: () => {
       if (audio) {
         void audio.toggle().catch(() => {});
@@ -136,9 +177,17 @@ function bootstrap(): void {
       engine = new Engine({
         canvas,
         maxDpr: 2,
-        clearColor: 0xf5f1e8,
+        clearColor: 0x221c15,
       });
       chambers = new Chambers(engine.scene, engine.dpr);
+      const waterSurface = chambers.getWaterSurface();
+      if (waterSurface) {
+        engine.registerWaterSurface(
+          waterSurface.mesh,
+          waterSurface.material,
+          waterSurface.height
+        );
+      }
       splineCamera = new SplineCamera({
         camera: engine.camera,
       });
@@ -192,6 +241,7 @@ function bootstrap(): void {
       }
       scrollManager?.start();
       scrollManager?.refresh();
+      splineCamera?.setProgress(0.025);
     },
   });
 
@@ -263,7 +313,7 @@ function bootstrap(): void {
     let signaledReady = false;
     engine.onFrame((delta, elapsed) => {
       if (preloader && !preloader.entered && splineCamera) {
-        const idleBreath = Math.sin(elapsed * 0.28) * 0.005 + 0.005;
+        const idleBreath = Math.sin(elapsed * 0.28) * 0.004 + 0.004;
         splineCamera.setProgress(idleBreath);
       }
       splineCamera?.update(delta);
@@ -299,6 +349,7 @@ function bootstrap(): void {
       customCursor?.dispose();
       preloader?.dispose();
       timelineHud?.dispose();
+      allWorksOverlay.dispose();
       artifactDrawer.dispose();
       editorialOverlay.dispose();
       accessibility.dispose();

@@ -1,3 +1,4 @@
+export * from './AllWorksOverlay';
 export * from './ArtifactDrawer';
 export * from './CustomCursor';
 export * from './EditorialOverlay';

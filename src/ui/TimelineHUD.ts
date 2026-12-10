@@ -4,6 +4,10 @@ import { EPOCHS, getEpochAtProgress, type EpochId, type EpochSpec } from '../dat
 export interface TimelineHUDOptions {
   epochs?: readonly EpochSpec[];
   onSelectEpoch: (epochId: EpochId) => void;
+  onSelectGallery: () => void;
+  onSelectSacredWaters: () => void;
+  onToggleAllWorks: () => void;
+  onSkipPrologue: () => void;
   onToggleAudio: () => void;
   onEscape: () => void;
 }
@@ -11,9 +15,9 @@ export interface TimelineHUDOptions {
 const EPOCH_YEAR_ANCHORS: readonly number[] = [-2600, 100, 1475, 1902, 1995];
 
 function formatHistoricalYear(progress: number): string {
-  const clamped = Math.min(Math.max(progress, 0), 1);
+  const galleryNorm = Math.min(Math.max((progress - 0.16) / 0.84, 0), 1);
   const segments = EPOCH_YEAR_ANCHORS.length - 1;
-  const scaled = clamped * segments;
+  const scaled = galleryNorm * segments;
   const index = Math.min(Math.floor(scaled), segments - 1);
   const localT = scaled - index;
 
@@ -30,6 +34,10 @@ function formatHistoricalYear(progress: number): string {
 export class TimelineHUD {
   private readonly epochs: readonly EpochSpec[];
   private readonly onSelectEpoch: (epochId: EpochId) => void;
+  private readonly onSelectGallery: () => void;
+  private readonly onSelectSacredWaters: () => void;
+  private readonly onToggleAllWorks: () => void;
+  private readonly onSkipPrologue: () => void;
   private readonly onToggleAudio: () => void;
   private readonly onEscape: () => void;
 
@@ -42,6 +50,10 @@ export class TimelineHUD {
   private readonly audioLabelEl: HTMLElement | null;
   private readonly prevBtn: HTMLButtonElement | null;
   private readonly nextBtn: HTMLButtonElement | null;
+  private readonly galleryNavBtn: HTMLButtonElement | null;
+  private readonly watersNavBtn: HTMLButtonElement | null;
+  private readonly allWorksNavBtn: HTMLButtonElement | null;
+  private readonly skipPrologueBtn: HTMLButtonElement | null;
   private readonly numeralButtons = new Map<EpochId, HTMLButtonElement>();
 
   private activeEpochIndex = 0;
@@ -50,11 +62,19 @@ export class TimelineHUD {
   private readonly handleAudioClickBound: (event: Event) => void;
   private readonly handlePrevClickBound: (event: Event) => void;
   private readonly handleNextClickBound: (event: Event) => void;
+  private readonly handleGalleryClickBound: (event: Event) => void;
+  private readonly handleWatersClickBound: (event: Event) => void;
+  private readonly handleAllWorksClickBound: (event: Event) => void;
+  private readonly handleSkipClickBound: (event: Event) => void;
   private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
 
   constructor(options: TimelineHUDOptions) {
     this.epochs = options.epochs ?? EPOCHS;
     this.onSelectEpoch = options.onSelectEpoch;
+    this.onSelectGallery = options.onSelectGallery;
+    this.onSelectSacredWaters = options.onSelectSacredWaters;
+    this.onToggleAllWorks = options.onToggleAllWorks;
+    this.onSkipPrologue = options.onSkipPrologue;
     this.onToggleAudio = options.onToggleAudio;
     this.onEscape = options.onEscape;
 
@@ -74,6 +94,18 @@ export class TimelineHUD {
     const next = document.getElementById('era-next');
     this.nextBtn = next instanceof HTMLButtonElement ? next : null;
 
+    const navGallery = document.getElementById('nav-gallery');
+    this.galleryNavBtn = navGallery instanceof HTMLButtonElement ? navGallery : null;
+
+    const navWaters = document.getElementById('nav-waters');
+    this.watersNavBtn = navWaters instanceof HTMLButtonElement ? navWaters : null;
+
+    const navWorks = document.getElementById('nav-all-works');
+    this.allWorksNavBtn = navWorks instanceof HTMLButtonElement ? navWorks : null;
+
+    const skipBtn = document.getElementById('prologue-skip');
+    this.skipPrologueBtn = skipBtn instanceof HTMLButtonElement ? skipBtn : null;
+
     this.buildRomanNumeralRail();
 
     this.handleAudioClickBound = (event: Event) => {
@@ -88,11 +120,31 @@ export class TimelineHUD {
       event.stopPropagation();
       this.stepEra(1);
     };
+    this.handleGalleryClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.onSelectGallery();
+    };
+    this.handleWatersClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.onSelectSacredWaters();
+    };
+    this.handleAllWorksClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.onToggleAllWorks();
+    };
+    this.handleSkipClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.onSkipPrologue();
+    };
     this.handleKeyDownBound = this.handleKeyDown.bind(this);
 
     this.audioBtn?.addEventListener('click', this.handleAudioClickBound);
     this.prevBtn?.addEventListener('click', this.handlePrevClickBound);
     this.nextBtn?.addEventListener('click', this.handleNextClickBound);
+    this.galleryNavBtn?.addEventListener('click', this.handleGalleryClickBound);
+    this.watersNavBtn?.addEventListener('click', this.handleWatersClickBound);
+    this.allWorksNavBtn?.addEventListener('click', this.handleAllWorksClickBound);
+    this.skipPrologueBtn?.addEventListener('click', this.handleSkipClickBound);
     window.addEventListener('keydown', this.handleKeyDownBound);
 
     this.updateProgress(0);
@@ -100,6 +152,7 @@ export class TimelineHUD {
 
   public updateProgress(progress: number): void {
     const clamped = Math.min(Math.max(progress, 0), 1);
+    const inPrologue = clamped < 0.16;
     const epoch = getEpochAtProgress(clamped);
     const idx = this.epochs.indexOf(epoch);
     if (idx !== -1) {
@@ -116,7 +169,7 @@ export class TimelineHUD {
       this.progressFillEl.style.transform = `scaleX(${clamped})`;
     }
     if (this.scrollCueEl) {
-      this.scrollCueEl.classList.toggle('is-hidden', clamped > 0.025);
+      this.scrollCueEl.classList.toggle('is-hidden', inPrologue || clamped > 0.22);
     }
     if (this.counterEl) {
       this.counterEl.textContent = `${String(this.activeEpochIndex + 1).padStart(2, '0')} / ${String(this.epochs.length).padStart(2, '0')}`;
@@ -128,8 +181,11 @@ export class TimelineHUD {
       this.nextBtn.disabled = this.activeEpochIndex >= this.epochs.length - 1;
     }
 
+    const uiOverlay = document.getElementById('ui-overlay');
+    uiOverlay?.classList.toggle('in-prologue', inPrologue);
+
     for (const [id, btn] of this.numeralButtons) {
-      const isActive = id === epoch.id;
+      const isActive = !inPrologue && id === epoch.id;
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-current', isActive ? 'step' : 'false');
     }
@@ -157,6 +213,10 @@ export class TimelineHUD {
     this.audioBtn?.removeEventListener('click', this.handleAudioClickBound);
     this.prevBtn?.removeEventListener('click', this.handlePrevClickBound);
     this.nextBtn?.removeEventListener('click', this.handleNextClickBound);
+    this.galleryNavBtn?.removeEventListener('click', this.handleGalleryClickBound);
+    this.watersNavBtn?.removeEventListener('click', this.handleWatersClickBound);
+    this.allWorksNavBtn?.removeEventListener('click', this.handleAllWorksClickBound);
+    this.skipPrologueBtn?.removeEventListener('click', this.handleSkipClickBound);
     window.removeEventListener('keydown', this.handleKeyDownBound);
     this.numeralButtons.clear();
   }

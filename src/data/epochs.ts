@@ -52,7 +52,7 @@ export const EPOCHS: readonly EpochSpec[] = [
     description:
       'Orthogonal urban grids, vaulted brick cisterns, and hydraulic engineering laid the earliest architectural grammar of the subcontinent.',
     chamberZ: 0,
-    scrollRange: [0.0, 0.2],
+    scrollRange: [0.0, 0.34],
     palette: {
       stone: 0xdccdb9,
       plaster: 0xefe8da,
@@ -84,7 +84,7 @@ export const EPOCHS: readonly EpochSpec[] = [
     description:
       'Rock-cut sanctuaries carved into Deccan stone alongside breakthroughs in trigonometry, positional notation, and planetary calculation.',
     chamberZ: -CHAMBER_SPACING,
-    scrollRange: [0.2, 0.4],
+    scrollRange: [0.34, 0.52],
     palette: {
       stone: 0xd5cbb9,
       plaster: 0xf1eadc,
@@ -116,7 +116,7 @@ export const EPOCHS: readonly EpochSpec[] = [
     description:
       'Pointed arches, perforated sandstone jaali screens filtering afternoon sunlight across limestone floors, and semi-precious pietra dura inlay.',
     chamberZ: -CHAMBER_SPACING * 2,
-    scrollRange: [0.4, 0.6],
+    scrollRange: [0.52, 0.7],
     palette: {
       stone: 0xe2d3bf,
       plaster: 0xf4eee2,
@@ -148,7 +148,7 @@ export const EPOCHS: readonly EpochSpec[] = [
     description:
       'Along sunlit civic verandahs, unbleached homespun khadi cloth and quiet daily craft became enduring emblems of self-rule.',
     chamberZ: -CHAMBER_SPACING * 3,
-    scrollRange: [0.6, 0.8],
+    scrollRange: [0.7, 0.86],
     palette: {
       stone: 0xe7dfd0,
       plaster: 0xf5f0e6,
@@ -180,7 +180,7 @@ export const EPOCHS: readonly EpochSpec[] = [
     description:
       'Post-independence architectural concrete in Chandigarh and Ahmedabad framed skyward light, civic memory, and scientific ambition.',
     chamberZ: -CHAMBER_SPACING * 4,
-    scrollRange: [0.8, 1.0],
+    scrollRange: [0.86, 1.0],
     palette: {
       stone: 0xdad5ca,
       plaster: 0xefebe1,
