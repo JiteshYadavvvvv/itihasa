@@ -16,13 +16,39 @@
     <div id="app">
       <canvas id="itihasa-canvas" aria-hidden="true"></canvas>
 
+      <section id="preloader-gate" class="preloader-gate" aria-label="ITIHASA Entry Gate">
+        <div class="preloader-card">
+          <p class="preloader-eyebrow">ARCHIVAL SPATIAL MONOGRAPH // I–V</p>
+          <h1 class="preloader-title">ITIHASA</h1>
+          <p class="preloader-subtitle">
+            Five Millennia of Indian Architecture, Science &amp; Material Memory
+          </p>
+          <div class="preloader-progress-track" aria-hidden="true">
+            <div class="preloader-progress-fill"></div>
+          </div>
+          <div class="preloader-actions">
+            <button type="button" class="preloader-btn preloader-btn-primary" data-enter="sound">
+              ENTER WITH SOUND
+            </button>
+            <button type="button" class="preloader-btn preloader-btn-secondary" data-enter="silent">
+              ENTER SILENT
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div id="ui-overlay" class="ui-overlay">
         <header class="hud-header">
           <div class="hud-brand">
             <span id="epoch-eyebrow" class="hud-eyebrow">EPOCH I // 2600 BCE</span>
             <h1 class="hud-title">ITIHASA</h1>
           </div>
+
           <div class="hud-telemetry" aria-live="polite">
+            <span class="telemetry-item">
+              <span class="telemetry-label">YEAR</span>
+              <span id="year-readout" class="telemetry-value">2600 BCE</span>
+            </span>
             <button id="audio-toggle" class="audio-toggle" type="button" aria-pressed="false">
               AUDIO // UNLOCK
             </button>
@@ -37,7 +63,10 @@
           </div>
         </header>
 
+        <nav id="timeline-rail" class="timeline-rail" aria-label="Historical Epochs"></nav>
+
         <aside id="artifact-panel" class="artifact-panel" hidden aria-live="polite">
+          <p id="artifact-epoch" class="artifact-epoch"></p>
           <p id="artifact-period" class="artifact-period"></p>
           <h2 id="artifact-name" class="artifact-name"></h2>
           <p id="artifact-material" class="artifact-meta"></p>

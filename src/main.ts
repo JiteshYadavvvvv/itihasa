@@ -1,13 +1,19 @@
 import './styles/main.css';
 import * as THREE from 'three';
-import { SpatialAudioDirector, type AudioUnlockState } from './audio';
-import { Engine, ScrollManager, SplineCamera } from './core';
-import { EPOCHS, getEpochAtProgress } from './data';
+import { SpatialAudioDirector } from './audio';
 import {
-  hideArtifactPanel,
-  queryHudElements,
-  renderEpochChapters,
-  showArtifactPanel,
+  Accessibility,
+  DebugGUI,
+  Engine,
+  ScrollManager,
+  SplineCamera,
+} from './core';
+import { EPOCHS, type EpochId } from './data';
+import {
+  ArtifactDrawer,
+  EditorialOverlay,
+  Preloader,
+  TimelineHUD,
 } from './ui';
 import { Chambers } from './world';
 
@@ -17,16 +23,22 @@ function bootstrap(): void {
     throw new Error('ITIHASA: #itihasa-canvas element not found.');
   }
 
-  const hud = queryHudElements();
+  const scrollContainer = document.getElementById('scroll-container');
+  if (!scrollContainer) {
+    throw new Error('ITIHASA: #scroll-container element not found.');
+  }
+
+  const accessibility = new Accessibility();
+
+  let timelineHud: TimelineHUD | null = null;
+  let debugGui: DebugGUI | null = null;
 
   const engine = new Engine({
     canvas,
     maxDpr: 2,
     clearColor: 0x070709,
     onFpsUpdate: (fps) => {
-      if (hud.fpsReadout) {
-        hud.fpsReadout.textContent = String(fps);
-      }
+      timelineHud?.updateFps(fps);
     },
   });
 
@@ -35,42 +47,33 @@ function bootstrap(): void {
     camera: engine.camera,
   });
 
-  const syncAudioButton = (state: AudioUnlockState): void => {
-    if (!hud.audioToggle) {
-      return;
-    }
-    const labels: Record<AudioUnlockState, string> = {
-      locked: 'AUDIO // UNLOCK',
-      unlocked: 'AUDIO // ON',
-      muted: 'AUDIO // MUTED',
-      disposed: 'AUDIO // OFF',
-    };
-    hud.audioToggle.textContent = labels[state];
-    hud.audioToggle.setAttribute('aria-pressed', String(state === 'unlocked'));
-  };
-
   const audio = new SpatialAudioDirector({
     masterVolume: 0.55,
-    autoUnlockOnGesture: true,
-    onStateChange: syncAudioButton,
+    autoUnlockOnGesture: false,
+    onStateChange: (state) => {
+      timelineHud?.syncAudioState(state);
+    },
   });
-
-  const handleAudioToggle = (): void => {
-    void audio.toggle();
-  };
-  hud.audioToggle?.addEventListener('click', handleAudioToggle);
 
   const scrollManager = new ScrollManager({
     onScroll: ({ progress }) => {
       splineCamera.setProgress(progress);
+      timelineHud?.updateProgress(progress);
+      editorialOverlay.syncProgress(progress);
+    },
+  });
 
-      if (hud.scrollReadout) {
-        hud.scrollReadout.textContent = progress.toFixed(2);
-      }
-      if (hud.epochEyebrow) {
-        const activeEpoch = getEpochAtProgress(progress);
-        hud.epochEyebrow.textContent = `EPOCH ${activeEpoch.numeral} // ${activeEpoch.era}`;
-      }
+  // Hold scroll until user passes the Preloader entry gate
+  scrollManager.stop();
+
+  const unsubscribeA11y = accessibility.onChange((reduced) => {
+    splineCamera.setReducedMotion(reduced);
+    scrollManager.setReducedMotion(reduced);
+  });
+
+  const artifactDrawer = new ArtifactDrawer({
+    onClose: () => {
+      endInspection();
     },
   });
 
@@ -83,7 +86,8 @@ function bootstrap(): void {
     splineCamera.inspectArtifact(handle.spec, worldPos);
     chambers.setActiveArtifact(handle.spec.id);
     scrollManager.stop();
-    showArtifactPanel(hud, handle.spec);
+    artifactDrawer.open(handle.spec, handle.epoch);
+    editorialOverlay.announceInspection(handle.spec);
   };
 
   const endInspection = (): void => {
@@ -93,28 +97,62 @@ function bootstrap(): void {
     splineCamera.exitInspection();
     chambers.setActiveArtifact(null);
     scrollManager.start();
-    hideArtifactPanel(hud);
+    artifactDrawer.close();
+    editorialOverlay.announceInspection(null);
   };
 
-  if (hud.scrollContainer) {
-    const sections = renderEpochChapters(
-      hud.scrollContainer,
-      EPOCHS,
-      beginInspection
-    );
-    scrollManager.refresh();
+  const editorialOverlay = new EditorialOverlay({
+    container: scrollContainer,
+    epochs: EPOCHS,
+    onInspectRequest: beginInspection,
+  });
+  scrollManager.refresh();
 
-    for (const section of sections) {
-      scrollManager.createScrollTrigger({
-        trigger: section,
-        start: 'top 70%',
-        end: 'bottom 30%',
-        toggleClass: 'is-active',
-      });
+  const jumpToEpoch = (epochId: EpochId): void => {
+    if (splineCamera.isInspecting) {
+      endInspection();
     }
-  }
+    const section = editorialOverlay.getSectionForEpoch(epochId);
+    if (section) {
+      scrollManager.scrollTo(section);
+    }
+  };
 
-  hud.artifactExit?.addEventListener('click', endInspection);
+  timelineHud = new TimelineHUD({
+    epochs: EPOCHS,
+    onSelectEpoch: jumpToEpoch,
+    onToggleAudio: () => {
+      void audio.toggle();
+    },
+    onEscape: endInspection,
+  });
+  timelineHud.syncAudioState(audio.state);
+  timelineHud.updateProgress(0);
+  editorialOverlay.syncProgress(0);
+
+  const preloader = new Preloader({
+    onEnter: (withSound) => {
+      if (withSound) {
+        audio.setMuted(false);
+        void audio.unlock();
+      } else {
+        audio.setMuted(true);
+      }
+      scrollManager.start();
+      scrollManager.refresh();
+    },
+  });
+
+  if (DebugGUI.isEnabled()) {
+    debugGui = new DebugGUI({
+      engine,
+      splineCamera,
+      scrollManager,
+      audio,
+      accessibility,
+      onJumpToEpoch: jumpToEpoch,
+    });
+  }
 
   const ndc = new THREE.Vector2();
   let lastHoveredId: string | null = null;
@@ -154,15 +192,8 @@ function bootstrap(): void {
     }
   };
 
-  const handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      endInspection();
-    }
-  };
-
   window.addEventListener('pointermove', handlePointerMove, { passive: true });
   canvas.addEventListener('click', handleCanvasClick);
-  window.addEventListener('keydown', handleKeyDown);
 
   engine.onFrame((delta, elapsed) => {
     splineCamera.update(delta);
@@ -173,6 +204,7 @@ function bootstrap(): void {
       engine.camera.position.z
     );
     audio.update(engine.camera, scrollManager.velocity);
+    debugGui?.update(scrollManager.progress);
   });
 
   engine.start();
@@ -182,9 +214,13 @@ function bootstrap(): void {
     () => {
       window.removeEventListener('pointermove', handlePointerMove);
       canvas.removeEventListener('click', handleCanvasClick);
-      window.removeEventListener('keydown', handleKeyDown);
-      hud.artifactExit?.removeEventListener('click', endInspection);
-      hud.audioToggle?.removeEventListener('click', handleAudioToggle);
+      unsubscribeA11y();
+      debugGui?.dispose();
+      preloader.dispose();
+      timelineHud?.dispose();
+      artifactDrawer.dispose();
+      editorialOverlay.dispose();
+      accessibility.dispose();
       audio.dispose();
       chambers.dispose();
       splineCamera.dispose();

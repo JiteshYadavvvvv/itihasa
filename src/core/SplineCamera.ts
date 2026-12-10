@@ -77,7 +77,8 @@ export class SplineCamera {
   private readonly progressDamping: number;
   private readonly transformDamping: number;
   private readonly takeoverDamping: number;
-  private readonly parallaxStrength: { x: number; y: number };
+  public readonly parallaxStrength: { x: number; y: number };
+  private reducedMotion = false;
 
   private targetProgress = 0;
   private smoothedProgress = 0;
@@ -141,6 +142,17 @@ export class SplineCamera {
 
   public setProgress(progress: number): void {
     this.targetProgress = THREE.MathUtils.clamp(progress, 0, 1);
+    if (this.reducedMotion) {
+      this.smoothedProgress = this.targetProgress;
+    }
+  }
+
+  public setReducedMotion(enabled: boolean): void {
+    this.reducedMotion = enabled;
+    if (enabled) {
+      this.smoothedProgress = this.targetProgress;
+      this.pointerSmoothed.set(0, 0);
+    }
   }
 
   public inspectArtifact(
@@ -174,9 +186,9 @@ export class SplineCamera {
       return;
     }
 
-    const pAlpha = dampFactor(this.progressDamping, delta);
-    const tAlpha = dampFactor(this.transformDamping, delta);
-    const kAlpha = dampFactor(this.takeoverDamping, delta);
+    const pAlpha = this.reducedMotion ? 1 : dampFactor(this.progressDamping, delta);
+    const tAlpha = this.reducedMotion ? 1 : dampFactor(this.transformDamping, delta);
+    const kAlpha = this.reducedMotion ? 1 : dampFactor(this.takeoverDamping, delta);
 
     this.smoothedProgress = THREE.MathUtils.lerp(
       this.smoothedProgress,
@@ -200,7 +212,7 @@ export class SplineCamera {
       .normalize();
     this.rightScratch.crossVectors(this.forwardScratch, this.upScratch).normalize();
 
-    const parallaxFade = 1 - this.takeoverWeight * 0.75;
+    const parallaxFade = this.reducedMotion ? 0 : 1 - this.takeoverWeight * 0.75;
     const offsetX = this.pointerSmoothed.x * this.parallaxStrength.x * parallaxFade;
     const offsetY = this.pointerSmoothed.y * this.parallaxStrength.y * parallaxFade;
 
@@ -211,8 +223,9 @@ export class SplineCamera {
 
     if (this.inspectionTarget) {
       // Subtle micro-parallax even when inspecting
-      const inspectParallaxX = this.pointerSmoothed.x * 0.16;
-      const inspectParallaxY = this.pointerSmoothed.y * 0.1;
+      const inspectScale = this.reducedMotion ? 0 : 1;
+      const inspectParallaxX = this.pointerSmoothed.x * 0.16 * inspectScale;
+      const inspectParallaxY = this.pointerSmoothed.y * 0.1 * inspectScale;
 
       this.desiredPosScratch
         .copy(this.splinePosScratch)

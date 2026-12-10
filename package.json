@@ -12,6 +12,7 @@
   "dependencies": {
     "gsap": "^3.12.7",
     "lenis": "^1.2.3",
+    "lil-gui": "^0.21.0",
     "three": "^0.174.0"
   },
   "devDependencies": {
@@ -20,4 +21,3 @@
     "vite": "^6.2.0"
   }
 }
-

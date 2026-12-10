@@ -28,11 +28,14 @@ export class ScrollManager {
   private readonly callbacks = new Set<ScrollCallback>();
   private readonly tickerCallback: (time: number) => void;
   private readonly handleLenisScrollBound: () => void;
+  private readonly defaultLerp: number;
+  private reducedMotion = false;
   private isDisposed = false;
 
   constructor(options: ScrollManagerOptions = {}) {
+    this.defaultLerp = options.lenis?.lerp ?? 0.085;
     this.lenis = new Lenis({
-      lerp: 0.085,
+      lerp: this.defaultLerp,
       smoothWheel: true,
       wheelMultiplier: 0.9,
       touchMultiplier: 1.4,
@@ -87,7 +90,15 @@ export class ScrollManager {
     if (this.isDisposed) {
       return;
     }
-    this.lenis.scrollTo(target, options);
+    this.lenis.scrollTo(target, {
+      ...(this.reducedMotion ? { immediate: true } : {}),
+      ...options,
+    });
+  }
+
+  public setReducedMotion(enabled: boolean): void {
+    this.reducedMotion = enabled;
+    this.lenis.options.lerp = enabled ? 1 : this.defaultLerp;
   }
 
   public start(): void {
