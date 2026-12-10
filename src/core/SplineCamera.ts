@@ -38,7 +38,10 @@ function buildDefaultPositionPoints(epochs: readonly EpochSpec[]): THREE.Vector3
 
   const last = epochs[epochs.length - 1];
   if (last) {
-    points.push(new THREE.Vector3(0.1, 2.15, last.chamberZ - 2.6));
+    points.push(new THREE.Vector3(0.15, 2.05, last.chamberZ - 11));
+    points.push(new THREE.Vector3(-0.35, 2.1, -124));
+    points.push(new THREE.Vector3(0.35, 2.1, -135));
+    points.push(new THREE.Vector3(0, 2.25, -142));
   }
 
   return points;
@@ -60,7 +63,10 @@ function buildDefaultLookAtPoints(epochs: readonly EpochSpec[]): THREE.Vector3[]
 
   const last = epochs[epochs.length - 1];
   if (last) {
-    points.push(new THREE.Vector3(0, 1.9, last.chamberZ - 10));
+    points.push(new THREE.Vector3(0, 2.0, -122));
+    points.push(new THREE.Vector3(-1.4, 2.15, -130));
+    points.push(new THREE.Vector3(1.4, 2.15, -139));
+    points.push(new THREE.Vector3(0, 2.2, -150));
   }
 
   return points;

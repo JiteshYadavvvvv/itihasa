@@ -18,7 +18,12 @@ import {
   SacredWatersOverlay,
   TimelineHUD,
 } from './ui';
-import { Chambers, SacredWaters } from './world';
+import {
+  ArtworkTexture,
+  Chambers,
+  ExhibitionHall,
+  SacredWaters,
+} from './world';
 
 function bootstrap(): void {
   const canvas = document.getElementById('itihasa-canvas');
@@ -42,6 +47,7 @@ function bootstrap(): void {
 
   let engine: Engine | null = null;
   let chambers: Chambers | null = null;
+  let exhibitionHall: ExhibitionHall | null = null;
   let sacredWaters: SacredWaters | null = null;
   let splineCamera: SplineCamera | null = null;
   let audio: SpatialAudioDirector | null = null;
@@ -79,6 +85,10 @@ function bootstrap(): void {
   };
 
   const endInspection = (): void => {
+    if (allWorksOverlay.isZoomOpen) {
+      allWorksOverlay.closeZoom();
+      return;
+    }
     if (allWorksOverlay.isOpen) {
       allWorksOverlay.close();
       return;
@@ -123,6 +133,9 @@ function bootstrap(): void {
     if (chambers) {
       chambers.root.visible = false;
     }
+    if (exhibitionHall) {
+      exhibitionHall.root.visible = false;
+    }
     if (sacredWaters && engine) {
       sacredWaters.root.visible = true;
       const surface = sacredWaters.getWaterSurface();
@@ -150,6 +163,9 @@ function bootstrap(): void {
       sacredWatersOverlay.hide();
       if (sacredWaters) {
         sacredWaters.root.visible = false;
+      }
+      if (exhibitionHall) {
+        exhibitionHall.root.visible = true;
       }
       if (chambers && engine) {
         chambers.root.visible = true;
@@ -205,10 +221,56 @@ function bootstrap(): void {
   };
 
   const allWorksOverlay = new AllWorksOverlay({
-    epochs: EPOCHS,
     onSelectEpoch: jumpToEpoch,
-    onInspectArtifact: beginInspection,
+    onOpenChange: (isOpen) => {
+      if (isOpen) {
+        scrollManager?.stop();
+      } else if (activeMode === 'gallery' && !artifactDrawer.isOpen && preloader?.entered) {
+        scrollManager?.start();
+      }
+    },
   });
+
+  const epilogueOpenWorks = document.getElementById('epilogue-open-works');
+  const epilogueReturn = document.getElementById('epilogue-return');
+  const epilogueWaters = document.getElementById('epilogue-waters-link');
+  const epilogueEpochButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-jump-epoch]')
+  );
+
+  const handleOpenWorksClick = (event: Event): void => {
+    event.stopPropagation();
+    allWorksOverlay.open();
+  };
+  const handleReturnToEntrance = (event: Event): void => {
+    event.stopPropagation();
+    if (activeMode === 'sacred-waters') {
+      enterGallery(false);
+    }
+    allWorksOverlay.close();
+    if (scrollManager) {
+      scrollManager.scrollTo(0);
+    } else {
+      window.scrollTo({ top: 0, behavior: accessibility.reducedMotion ? 'auto' : 'smooth' });
+    }
+  };
+  const handleEpilogueWaters = (event: Event): void => {
+    event.stopPropagation();
+    enterSacredWaters();
+  };
+
+  epilogueOpenWorks?.addEventListener('click', handleOpenWorksClick);
+  epilogueReturn?.addEventListener('click', handleReturnToEntrance);
+  epilogueWaters?.addEventListener('click', handleEpilogueWaters);
+  for (const btn of epilogueEpochButtons) {
+    btn.addEventListener('click', (event: Event) => {
+      event.stopPropagation();
+      const epochId = btn.dataset['jumpEpoch'] as EpochId | undefined;
+      if (epochId) {
+        jumpToEpoch(epochId);
+      }
+    });
+  }
 
   timelineHud = new TimelineHUD({
     epochs: EPOCHS,
@@ -257,7 +319,14 @@ function bootstrap(): void {
         clearColor: 0x221c15,
       });
       chambers = new Chambers(engine.scene, engine.dpr);
+      exhibitionHall = new ExhibitionHall(engine.scene);
       sacredWaters = new SacredWaters(engine.scene, engine.dpr);
+
+      const textureMap = new Map<string, ArtworkTexture>();
+      for (const workHandle of exhibitionHall.getAllWorkHandles()) {
+        textureMap.set(workHandle.work.id, workHandle.texture);
+      }
+      allWorksOverlay.bindArtworkTextures(textureMap);
 
       const waterSurface = chambers.getWaterSurface();
       if (waterSurface) {
@@ -275,6 +344,7 @@ function bootstrap(): void {
     engine?.dispose();
     engine = null;
     chambers = null;
+    exhibitionHall = null;
     sacredWaters = null;
     splineCamera = null;
   }
@@ -324,7 +394,7 @@ function bootstrap(): void {
       }
       scrollManager?.start();
       scrollManager?.refresh();
-      splineCamera?.setProgress(0.025);
+      splineCamera?.setProgress(0.02);
     },
   });
 
@@ -355,7 +425,7 @@ function bootstrap(): void {
   };
 
   const handlePointerMove = (event: PointerEvent): void => {
-    if (!preloader?.entered || !engine) {
+    if (!preloader?.entered || !engine || allWorksOverlay.isOpen) {
       return;
     }
     updatePointerNdc(event);
@@ -378,20 +448,21 @@ function bootstrap(): void {
     if (!chambers) {
       return;
     }
-    const hit = chambers.raycastArtifact(ndc, engine.camera);
-    const hoveredId = hit ? hit.spec.id : null;
+    const workHit = exhibitionHall?.raycastWork(ndc, engine.camera) ?? null;
+    const artifactHit = chambers.raycastArtifact(ndc, engine.camera);
+    const hoveredId = artifactHit ? artifactHit.spec.id : null;
     chambers.setHoveredArtifact(hoveredId);
-    customCursor?.setContext(hit ? 'INSPECT' : null);
+    customCursor?.setContext(artifactHit || workHit ? 'INSPECT' : null);
 
-    if (hit && hoveredId !== lastHoveredId && audio) {
-      const epochIndex = EPOCHS.indexOf(hit.epoch);
-      audio.triggerArtifactBell(hit.getWorldPosition(), Math.max(epochIndex, 0));
+    if (artifactHit && hoveredId !== lastHoveredId && audio) {
+      const epochIndex = EPOCHS.indexOf(artifactHit.epoch);
+      audio.triggerArtifactBell(artifactHit.getWorldPosition(), Math.max(epochIndex, 0));
     }
     lastHoveredId = hoveredId;
   };
 
   const handleCanvasClick = (event: MouseEvent): void => {
-    if (!preloader?.entered || !engine) {
+    if (!preloader?.entered || !engine || allWorksOverlay.isOpen) {
       return;
     }
     updatePointerNdc(event);
@@ -403,6 +474,12 @@ function bootstrap(): void {
         sacredWatersOverlay.notifyRipple();
         audio?.triggerWaterRippleChime(hitPoint);
       }
+      return;
+    }
+
+    const workHit = exhibitionHall?.raycastWork(ndc, engine.camera) ?? null;
+    if (workHit) {
+      allWorksOverlay.openZoom(workHit.work, workHit.texture);
       return;
     }
 
@@ -461,6 +538,9 @@ function bootstrap(): void {
       if (canvas instanceof HTMLCanvasElement) {
         canvas.removeEventListener('click', handleCanvasClick);
       }
+      epilogueOpenWorks?.removeEventListener('click', handleOpenWorksClick);
+      epilogueReturn?.removeEventListener('click', handleReturnToEntrance);
+      epilogueWaters?.removeEventListener('click', handleEpilogueWaters);
       unsubscribeA11y();
       debugGui?.dispose();
       customCursor?.dispose();
@@ -473,6 +553,7 @@ function bootstrap(): void {
       accessibility.dispose();
       audio?.dispose();
       sacredWaters?.dispose();
+      exhibitionHall?.dispose();
       chambers?.dispose();
       splineCamera?.dispose();
       scrollManager?.dispose();

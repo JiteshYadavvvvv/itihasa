@@ -70,6 +70,15 @@ const ATMOSPHERE_STOPS: readonly AtmosphereStop[] = [
     groundBounce: new THREE.Color(0x141311),
     fillIntensity: 0.68,
   },
+  {
+    sunColor: new THREE.Color(0xfff4df),
+    sunIntensity: 1.95,
+    fogColor: new THREE.Color(0xd9cfc0),
+    fogDensity: 0.015,
+    skyTop: new THREE.Color(0xf4eee2),
+    groundBounce: new THREE.Color(0xb8ae9f),
+    fillIntensity: 1.25,
+  },
 ];
 
 export class Engine {

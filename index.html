@@ -245,16 +245,102 @@
           </button>
         </aside>
 
-        <aside id="all-works-panel" class="all-works-panel" hidden aria-label="All Works Index">
-          <div class="all-works-header">
-            <span class="all-works-eyebrow">ACT I · GALLERY CATALOGUE</span>
+        <aside id="all-works-panel" class="all-works-panel" hidden aria-label="All Works Curatorial View">
+          <header class="all-works-header">
+            <div class="all-works-heading-group">
+              <span class="all-works-eyebrow">ACT III · CURATED EXHIBITION · 2500 BCE — 2023 CE</span>
+              <h2 class="all-works-heading">All Works</h2>
+            </div>
             <button id="all-works-close" class="all-works-close" type="button" data-cursor="OPEN">
               Close [ESC]
             </button>
-          </div>
-          <h2 class="all-works-heading">All Works</h2>
+          </header>
+
           <div id="all-works-grid" class="all-works-grid"></div>
         </aside>
+
+        <div
+          id="work-zoom-modal"
+          class="work-zoom-modal"
+          hidden
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="zoom-title"
+        >
+          <div class="work-zoom-card">
+            <div class="work-zoom-frame">
+              <div class="work-zoom-mat">
+                <img id="zoom-image" class="work-zoom-image" src="" alt="" />
+              </div>
+            </div>
+            <div class="work-zoom-details">
+              <p id="zoom-year" class="zoom-year"></p>
+              <h3 id="zoom-title" class="zoom-title"></h3>
+              <p id="zoom-meta" class="zoom-meta"></p>
+              <p id="zoom-caption" class="zoom-caption"></p>
+              <p id="zoom-provenance" class="zoom-provenance"></p>
+              <div class="zoom-actions">
+                <button
+                  id="zoom-visit-era"
+                  class="zoom-btn zoom-btn-primary"
+                  type="button"
+                  data-cursor="SCROLL"
+                >
+                  Visit Era in Gallery →
+                </button>
+                <button
+                  id="zoom-close"
+                  class="zoom-btn"
+                  type="button"
+                  data-cursor="OPEN"
+                >
+                  Close [ESC]
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <section id="epilogue-overlay" class="epilogue-overlay" aria-hidden="true" aria-label="Ending Epilogue">
+          <div class="epilogue-content">
+            <p class="epilogue-eyebrow">ACT III · EXHIBITION HALL</p>
+            <h2 class="epilogue-title">FIVE MILLENNIA,<br />ONE CONTINUUM.</h2>
+            <p class="epilogue-subtitle">
+              Click any framed plate along the hall walls to inspect it, open the full curatorial index, or revisit any era below.
+            </p>
+
+            <div class="epilogue-actions">
+              <button id="epilogue-open-works" class="epilogue-primary-btn" type="button" data-cursor="OPEN">
+                Open All Works
+              </button>
+              <button id="epilogue-return" class="epilogue-return-btn" type="button" data-cursor="SCROLL">
+                Return to Entrance
+              </button>
+            </div>
+
+            <nav class="epilogue-era-links" aria-label="Jump to Era">
+              <button type="button" class="epilogue-link" data-jump-epoch="indus-valley" data-cursor="SCROLL">I · Indus Valley</button>
+              <button type="button" class="epilogue-link" data-jump-epoch="classical-golden-age" data-cursor="SCROLL">II · Classical &amp; Gupta</button>
+              <button type="button" class="epilogue-link" data-jump-epoch="sultanate-mughal" data-cursor="SCROLL">III · Sultanate &amp; Mughal</button>
+              <button type="button" class="epilogue-link" data-jump-epoch="resistance-swaraj" data-cursor="SCROLL">IV · Swaraj</button>
+              <button type="button" class="epilogue-link" data-jump-epoch="republic-cosmos" data-cursor="SCROLL">V · Republic</button>
+              <button type="button" id="epilogue-waters-link" class="epilogue-link" data-cursor="OPEN">Sacred Waters</button>
+            </nav>
+
+            <footer class="epilogue-footer">
+              <span>ITIHASA — Open Architectural &amp; Historical Monograph</span>
+              <a
+                class="epilogue-github"
+                href="https://github.com/jiteshyadav/itihasa"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-cursor="OPEN"
+              >
+                GitHub Repository ↗
+              </a>
+            </footer>
+          </div>
+        </section>
 
         <main id="scroll-container" class="scroll-container"></main>
       </div>

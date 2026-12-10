@@ -20,10 +20,10 @@ interface MonumentalStatement {
 }
 
 const STATEMENTS: readonly MonumentalStatement[] = [
-  { center: 0.21, halfWidth: 0.055, text: 'STONE, NOT SILENCE.' },
-  { center: 0.44, halfWidth: 0.055, text: 'GEOMETRY OF THE COSMOS.' },
-  { center: 0.68, halfWidth: 0.055, text: 'THREAD OF DEFIANCE.' },
-  { center: 0.89, halfWidth: 0.055, text: 'MEMORY CARVED IN TIME.' },
+  { center: 0.2, halfWidth: 0.05, text: 'STONE, NOT SILENCE.' },
+  { center: 0.41, halfWidth: 0.05, text: 'GEOMETRY OF THE COSMOS.' },
+  { center: 0.62, halfWidth: 0.05, text: 'THREAD OF DEFIANCE.' },
+  { center: 0.8, halfWidth: 0.05, text: 'MEMORY CARVED IN TIME.' },
 ];
 
 const PROLOGUE_LINES: readonly string[] = [
@@ -46,6 +46,7 @@ export class EditorialOverlay {
   private readonly monumentalStageEl: HTMLElement | null;
   private readonly monumentalPrimaryEl: HTMLElement | null;
   private readonly monumentalMirrorEl: HTMLElement | null;
+  private readonly epilogueOverlayEl: HTMLElement | null;
   private prologueSectionEl: HTMLElement | null = null;
 
   private lastAnnouncedEpochId: EpochId | null = null;
@@ -64,6 +65,7 @@ export class EditorialOverlay {
     this.monumentalStageEl = document.getElementById('monumental-stage');
     this.monumentalPrimaryEl = document.getElementById('monumental-primary');
     this.monumentalMirrorEl = document.getElementById('monumental-mirror');
+    this.epilogueOverlayEl = document.getElementById('epilogue-overlay');
 
     this.liveRegion = this.ensureLiveRegion();
     this.populatePrologueLines();
@@ -76,14 +78,23 @@ export class EditorialOverlay {
 
   public syncProgress(progress: number): void {
     const clamped = Math.min(Math.max(progress, 0), 1);
-    const inPrologue = clamped < 0.16;
+    const inPrologue = clamped < 0.145;
+    const inEpilogue = clamped >= 0.895;
 
     if (this.prologueOverlayEl) {
       this.prologueOverlayEl.classList.toggle('is-active', inPrologue);
       this.prologueOverlayEl.setAttribute('aria-hidden', String(!inPrologue));
     }
 
-    const prologueNorm = Math.min(Math.max(clamped / 0.14, 0), 1);
+    if (this.epilogueOverlayEl) {
+      this.epilogueOverlayEl.classList.toggle('is-active', inEpilogue);
+      this.epilogueOverlayEl.setAttribute('aria-hidden', String(!inEpilogue));
+    }
+
+    const uiOverlay = document.getElementById('ui-overlay');
+    uiOverlay?.classList.toggle('in-epilogue', inEpilogue);
+
+    const prologueNorm = Math.min(Math.max(clamped / 0.125, 0), 1);
     const count = this.prologueLineEls.length;
     this.prologueLineEls.forEach((lineEl, idx) => {
       const threshold = idx / Math.max(count, 1);
@@ -91,14 +102,14 @@ export class EditorialOverlay {
       lineEl.classList.toggle('is-lit', lit);
     });
 
-    this.syncMonumentalStatement(clamped);
+    this.syncMonumentalStatement(clamped, inEpilogue);
 
     const active = getEpochAtProgress(clamped);
     const isTransition = active.id !== this.lastAnnouncedEpochId;
 
     for (const section of this.sections) {
       const epochId = section.dataset['epoch'] as EpochId | undefined;
-      const isMatch = !inPrologue && epochId === active.id;
+      const isMatch = !inPrologue && !inEpilogue && epochId === active.id;
       section.classList.toggle('is-active', isMatch);
       section.setAttribute('aria-current', isMatch ? 'location' : 'false');
 
@@ -106,7 +117,7 @@ export class EditorialOverlay {
         const article = this.articles.get(epochId);
         if (article) {
           gsap.to(article, {
-            opacity: isMatch ? 1 : inPrologue ? 0 : 0.22,
+            opacity: isMatch ? 1 : inPrologue || inEpilogue ? 0 : 0.2,
             y: isMatch ? 0 : 12,
             duration: this.reducedMotion ? 0 : 0.65,
             ease: 'power3.out',
@@ -116,7 +127,7 @@ export class EditorialOverlay {
       }
     }
 
-    if (isTransition && !inPrologue) {
+    if (isTransition && !inPrologue && !inEpilogue) {
       this.lastAnnouncedEpochId = active.id;
       this.announce(
         `Entered Epoch ${active.numeral}: ${active.title}, ${active.era}. ${active.subtitle}.`
@@ -158,8 +169,12 @@ export class EditorialOverlay {
     });
   }
 
-  private syncMonumentalStatement(progress: number): void {
+  private syncMonumentalStatement(progress: number, suppressed: boolean): void {
     if (!this.monumentalStageEl || !this.monumentalPrimaryEl || !this.monumentalMirrorEl) {
+      return;
+    }
+    if (suppressed) {
+      this.monumentalStageEl.style.opacity = '0';
       return;
     }
 
@@ -274,5 +289,11 @@ export class EditorialOverlay {
       this.sections.push(section);
       this.articles.set(epoch.id, article);
     }
+
+    const epilogueSpacer = document.createElement('section');
+    epilogueSpacer.id = 'epilogue-spacer';
+    epilogueSpacer.className = 'epilogue-spacer';
+    epilogueSpacer.setAttribute('aria-label', 'Exhibition Finale');
+    this.container.appendChild(epilogueSpacer);
   }
 }
