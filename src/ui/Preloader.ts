@@ -6,8 +6,8 @@ export interface PreloaderOptions {
 export class Preloader {
   private readonly root: HTMLElement;
   private readonly enterBtn: HTMLButtonElement;
-  private readonly soundOnBtn: HTMLButtonElement | null;
-  private readonly soundOffBtn: HTMLButtonElement | null;
+  private readonly soundToggleBtn: HTMLButtonElement | null;
+  private readonly soundLabelEl: HTMLElement | null;
   private readonly counterEl: HTMLElement | null;
   private readonly progressFill: HTMLElement | null;
   private readonly onEnter: (withSound: boolean) => void;
@@ -19,8 +19,7 @@ export class Preloader {
   private progressRafId: number | null = null;
 
   private readonly handleEnterClickBound: (event: Event) => void;
-  private readonly handleSoundOnBound: (event: Event) => void;
-  private readonly handleSoundOffBound: (event: Event) => void;
+  private readonly handleSoundToggleBound: (event: Event) => void;
 
   constructor(options: PreloaderOptions) {
     this.onEnter = options.onEnter;
@@ -39,8 +38,8 @@ export class Preloader {
     }
 
     this.enterBtn = enter;
-    this.soundOnBtn = this.root.querySelector<HTMLButtonElement>('[data-sound="on"]');
-    this.soundOffBtn = this.root.querySelector<HTMLButtonElement>('[data-sound="off"]');
+    this.soundToggleBtn = this.root.querySelector<HTMLButtonElement>('[data-sound-toggle="true"]');
+    this.soundLabelEl = this.soundToggleBtn?.querySelector<HTMLElement>('.eq-label') ?? null;
     this.counterEl = this.root.querySelector<HTMLElement>('.preloader-counter');
     this.progressFill = this.root.querySelector<HTMLElement>('.preloader-progress-fill');
 
@@ -48,18 +47,13 @@ export class Preloader {
       event.stopPropagation();
       this.enter(this.soundEnabled);
     };
-    this.handleSoundOnBound = (event: Event) => {
+    this.handleSoundToggleBound = (event: Event) => {
       event.stopPropagation();
-      this.setSoundEnabled(true);
-    };
-    this.handleSoundOffBound = (event: Event) => {
-      event.stopPropagation();
-      this.setSoundEnabled(false);
+      this.setSoundEnabled(!this.soundEnabled);
     };
 
     this.enterBtn.addEventListener('click', this.handleEnterClickBound);
-    this.soundOnBtn?.addEventListener('click', this.handleSoundOnBound);
-    this.soundOffBtn?.addEventListener('click', this.handleSoundOffBound);
+    this.soundToggleBtn?.addEventListener('click', this.handleSoundToggleBound);
 
     this.setSoundEnabled(true);
     this.animateLoadProgress(options.reducedMotion ?? false);
@@ -71,10 +65,14 @@ export class Preloader {
 
   public setSoundEnabled(enabled: boolean): void {
     this.soundEnabled = enabled;
-    this.soundOnBtn?.classList.toggle('is-selected', enabled);
-    this.soundOffBtn?.classList.toggle('is-selected', !enabled);
-    this.soundOnBtn?.setAttribute('aria-pressed', String(enabled));
-    this.soundOffBtn?.setAttribute('aria-pressed', String(!enabled));
+    if (this.soundToggleBtn) {
+      this.soundToggleBtn.classList.toggle('is-on', enabled);
+      this.soundToggleBtn.classList.toggle('is-off', !enabled);
+      this.soundToggleBtn.setAttribute('aria-pressed', String(enabled));
+    }
+    if (this.soundLabelEl) {
+      this.soundLabelEl.textContent = enabled ? 'Sound on' : 'Sound off';
+    }
   }
 
   public setProgress(normalized: number): void {
@@ -118,8 +116,7 @@ export class Preloader {
       this.progressRafId = null;
     }
     this.enterBtn.removeEventListener('click', this.handleEnterClickBound);
-    this.soundOnBtn?.removeEventListener('click', this.handleSoundOnBound);
-    this.soundOffBtn?.removeEventListener('click', this.handleSoundOffBound);
+    this.soundToggleBtn?.removeEventListener('click', this.handleSoundToggleBound);
   }
 
   private animateLoadProgress(instant: boolean): void {
@@ -129,7 +126,7 @@ export class Preloader {
       return;
     }
 
-    const durationMs = 950;
+    const durationMs = 900;
     const startTime = performance.now();
 
     const step = (now: number): void => {
@@ -155,44 +152,34 @@ export class Preloader {
     const overlay = document.createElement('section');
     overlay.id = 'preloader-gate';
     overlay.className = 'preloader-gate';
-    overlay.setAttribute('aria-label', 'ITIHASA Entry Gate');
+    overlay.setAttribute('aria-label', 'ITIHASA Entry');
     overlay.innerHTML = `
-      <div class="preloader-scrim" aria-hidden="true"></div>
-      <header class="preloader-topbar">
-        <span class="preloader-era-span">2600 BCE — PRESENT</span>
-        <span class="preloader-counter-wrap" aria-live="polite">
-          <span class="preloader-counter-label">ARCHIVE</span>
-          <span class="preloader-counter">00</span>
-        </span>
-      </header>
+      <div class="preloader-veil" aria-hidden="true"></div>
       <div class="preloader-center">
-        <p class="preloader-kicker">SPATIAL MONOGRAPH · FIVE ERAS</p>
+        <p class="preloader-years">5,000 Years</p>
         <h1 class="preloader-title">ITIHASA</h1>
-        <p class="preloader-subtitle">
-          Five Millennia of Indian Architecture, People &amp; Material Memory
-        </p>
+        <p class="preloader-subtitle">OF LIVING MEMORY</p>
         <div class="preloader-actions">
           <button type="button" class="preloader-enter-circle" data-enter="primary" data-cursor="OPEN">
-            <span class="preloader-enter-ring" aria-hidden="true"></span>
             <span class="preloader-enter-label">ENTER</span>
           </button>
-          <div class="preloader-sound-toggle" role="group" aria-label="Entry Sound Preference">
-            <button type="button" class="preloader-sound-btn is-selected" data-sound="on" data-cursor="OPEN" aria-pressed="true">
-              Sound on
-            </button>
-            <span class="preloader-sound-divider" aria-hidden="true">/</span>
-            <button type="button" class="preloader-sound-btn" data-sound="off" data-cursor="OPEN" aria-pressed="false">
-              Sound off
-            </button>
-          </div>
+          <button type="button" id="preloader-sound-toggle" class="eq-toggle eq-toggle-light is-on" data-sound-toggle="true" data-cursor="OPEN" aria-pressed="true">
+            <span class="eq-bars" aria-hidden="true">
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+            </span>
+            <span class="eq-label">Sound on</span>
+          </button>
         </div>
       </div>
-      <footer class="preloader-footer">
+      <div class="preloader-counter-row" aria-live="polite">
+        <span class="preloader-counter">00</span>
         <div class="preloader-progress-track" aria-hidden="true">
           <div class="preloader-progress-fill"></div>
         </div>
-        <span class="preloader-scroll-hint">INDUS VALLEY · GUPTA · MUGHAL · SWARAJ · REPUBLIC</span>
-      </footer>
+      </div>
     `;
     return overlay;
   }

@@ -39,6 +39,7 @@ export class TimelineHUD {
   private readonly counterEl: HTMLElement | null;
   private readonly scrollCueEl: HTMLElement | null;
   private readonly audioBtn: HTMLButtonElement | null;
+  private readonly audioLabelEl: HTMLElement | null;
   private readonly prevBtn: HTMLButtonElement | null;
   private readonly nextBtn: HTMLButtonElement | null;
   private readonly numeralButtons = new Map<EpochId, HTMLButtonElement>();
@@ -65,6 +66,7 @@ export class TimelineHUD {
 
     const audio = document.getElementById('audio-toggle');
     this.audioBtn = audio instanceof HTMLButtonElement ? audio : null;
+    this.audioLabelEl = this.audioBtn?.querySelector<HTMLElement>('.eq-label') ?? null;
 
     const prev = document.getElementById('era-prev');
     this.prevBtn = prev instanceof HTMLButtonElement ? prev : null;
@@ -105,7 +107,7 @@ export class TimelineHUD {
     }
 
     if (this.eyebrowEl) {
-      this.eyebrowEl.textContent = `EPOCH ${epoch.numeral} · ${epoch.era}`;
+      this.eyebrowEl.textContent = `EPOCH ${epoch.numeral} · ${epoch.title.toUpperCase()}`;
     }
     if (this.yearEl) {
       this.yearEl.textContent = formatHistoricalYear(clamped);
@@ -137,14 +139,14 @@ export class TimelineHUD {
     if (!this.audioBtn) {
       return;
     }
-    const labels: Record<AudioUnlockState, string> = {
-      locked: 'SOUND · OFF',
-      unlocked: 'SOUND · ON',
-      muted: 'SOUND · MUTED',
-      disposed: 'SOUND · OFF',
-    };
-    this.audioBtn.textContent = labels[state];
-    this.audioBtn.setAttribute('aria-pressed', String(state === 'unlocked'));
+    const isOn = state === 'unlocked';
+    this.audioBtn.classList.toggle('is-on', isOn);
+    this.audioBtn.classList.toggle('is-off', !isOn);
+    this.audioBtn.setAttribute('aria-pressed', String(isOn));
+
+    if (this.audioLabelEl) {
+      this.audioLabelEl.textContent = isOn ? 'Sound on' : 'Sound off';
+    }
   }
 
   public dispose(): void {

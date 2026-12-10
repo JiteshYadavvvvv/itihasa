@@ -67,7 +67,7 @@ export class DebugGUI {
     telemetry.add(this.state, 'dpr').listen().disable();
     telemetry.add(this.state, 'cameraZ').listen().disable();
 
-    const lighting = this.gui.addFolder('Gallery Lighting & Atmosphere');
+    const lighting = this.gui.addFolder('Gallery Lighting & DoF');
     lighting
       .add(this.state, 'exposure', 0.6, 1.8, 0.02)
       .onChange((val: number) => {
@@ -89,6 +89,12 @@ export class DebugGUI {
         if (this.engine.scene.fog instanceof THREE.FogExp2) {
           this.engine.scene.fog.density = val;
         }
+      });
+    lighting
+      .add({ dofBlur: 2.2 }, 'dofBlur', 0, 4.5, 0.1)
+      .onChange((val: number) => {
+        const u = this.engine.dofMaterial.uniforms['uMaxBlur'];
+        if (u) u.value = val;
       });
 
     const nav = this.gui.addFolder('Spline Camera');

@@ -3,34 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#F5F1E8" />
-    <title>ITIHASA — Five Millennia of Indian Architecture &amp; Material Memory</title>
+    <meta name="theme-color" content="#F3EDE0" />
+    <title>ITIHASA — 5,000 Years of Living Memory</title>
     <meta
       name="description"
-      content="An interactive spatial gallery and architectural monograph tracing five millennia of Indian history—from Mohenjo-daro to the modern Republic."
+      content="An atmospheric spatial gallery and monograph tracing 5,000 years of Indian architecture and living memory."
     />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ITIHASA" />
     <meta property="og:url" content="https://itihasaa.vercel.app/" />
-    <meta
-      property="og:title"
-      content="ITIHASA — Five Millennia of Indian Architecture &amp; Material Memory"
-    />
+    <meta property="og:title" content="ITIHASA — 5,000 Years of Living Memory" />
     <meta
       property="og:description"
-      content="An interactive spatial gallery and architectural monograph tracing five millennia of Indian history—from Mohenjo-daro to the modern Republic."
+      content="An atmospheric spatial gallery and monograph tracing 5,000 years of Indian architecture and living memory."
     />
     <meta property="og:image" content="https://itihasaa.vercel.app/icons/apple-touch-icon.png" />
 
     <meta name="twitter:card" content="summary" />
-    <meta
-      name="twitter:title"
-      content="ITIHASA — Five Millennia of Indian Architecture &amp; Material Memory"
-    />
+    <meta name="twitter:title" content="ITIHASA — 5,000 Years of Living Memory" />
     <meta
       name="twitter:description"
-      content="A museum-grade spatial gallery and editorial monograph across five eras of Indian history."
+      content="An atmospheric spatial gallery tracing five millennia of Indian architectural memory."
     />
 
     <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -50,23 +44,13 @@
     <div id="app">
       <canvas id="itihasa-canvas" aria-hidden="true"></canvas>
 
-      <section id="preloader-gate" class="preloader-gate" aria-label="ITIHASA Entry Gate">
-        <div class="preloader-scrim" aria-hidden="true"></div>
-
-        <header class="preloader-topbar">
-          <span class="preloader-era-span">2600 BCE — PRESENT</span>
-          <span class="preloader-counter-wrap" aria-live="polite">
-            <span class="preloader-counter-label">ARCHIVE</span>
-            <span class="preloader-counter">00</span>
-          </span>
-        </header>
+      <section id="preloader-gate" class="preloader-gate" aria-label="ITIHASA Entry">
+        <div class="preloader-veil" aria-hidden="true"></div>
 
         <div class="preloader-center">
-          <p class="preloader-kicker">SPATIAL MONOGRAPH · FIVE ERAS</p>
+          <p class="preloader-years">5,000 Years</p>
           <h1 class="preloader-title">ITIHASA</h1>
-          <p class="preloader-subtitle">
-            Five Millennia of Indian Architecture, People &amp; Material Memory
-          </p>
+          <p class="preloader-subtitle">OF LIVING MEMORY</p>
 
           <div class="preloader-actions">
             <button
@@ -75,61 +59,55 @@
               data-enter="primary"
               data-cursor="OPEN"
             >
-              <span class="preloader-enter-ring" aria-hidden="true"></span>
               <span class="preloader-enter-label">ENTER</span>
             </button>
 
-            <div class="preloader-sound-toggle" role="group" aria-label="Entry Sound Preference">
-              <button
-                type="button"
-                class="preloader-sound-btn is-selected"
-                data-sound="on"
-                data-cursor="OPEN"
-                aria-pressed="true"
-              >
-                Sound on
-              </button>
-              <span class="preloader-sound-divider" aria-hidden="true">/</span>
-              <button
-                type="button"
-                class="preloader-sound-btn"
-                data-sound="off"
-                data-cursor="OPEN"
-                aria-pressed="false"
-              >
-                Sound off
-              </button>
-            </div>
+            <button
+              type="button"
+              id="preloader-sound-toggle"
+              class="eq-toggle eq-toggle-light is-on"
+              data-sound-toggle="true"
+              data-cursor="OPEN"
+              aria-pressed="true"
+            >
+              <span class="eq-bars" aria-hidden="true">
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+              </span>
+              <span class="eq-label">Sound on</span>
+            </button>
           </div>
         </div>
 
-        <footer class="preloader-footer">
+        <div class="preloader-counter-row" aria-live="polite">
+          <span class="preloader-counter">00</span>
           <div class="preloader-progress-track" aria-hidden="true">
             <div class="preloader-progress-fill"></div>
           </div>
-          <span class="preloader-scroll-hint">INDUS VALLEY · GUPTA · MUGHAL · SWARAJ · REPUBLIC</span>
-        </footer>
+        </div>
       </section>
 
       <div id="ui-overlay" class="ui-overlay">
         <header class="hud-header">
-          <div class="hud-brand">
-            <span id="epoch-eyebrow" class="hud-eyebrow">EPOCH I · 2600 BCE</span>
-            <h1 class="hud-title">ITIHASA</h1>
-          </div>
+          <span class="hud-wordmark">ITIHASA</span>
 
-          <div class="hud-meta" aria-live="polite">
-            <span id="year-readout" class="hud-year">2600 BCE</span>
-            <button
-              id="audio-toggle"
-              class="audio-toggle"
-              type="button"
-              aria-pressed="false"
-              data-cursor="OPEN"
-            >
-              SOUND · OFF
-            </button>
-          </div>
+          <button
+            id="audio-toggle"
+            class="eq-toggle is-off"
+            type="button"
+            aria-pressed="false"
+            data-cursor="OPEN"
+          >
+            <span class="eq-bars" aria-hidden="true">
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+              <span class="eq-bar"></span>
+            </span>
+            <span class="eq-label">Sound off</span>
+          </button>
 
           <div class="hud-progress-track" aria-hidden="true">
             <div id="hud-progress-fill" class="hud-progress-fill"></div>
@@ -138,30 +116,37 @@
 
         <nav id="timeline-rail" class="timeline-rail" aria-label="Historical Epochs"></nav>
 
-        <nav class="era-stepper" aria-label="Era Stepper">
-          <button
-            id="era-prev"
-            class="era-step-btn"
-            type="button"
-            data-cursor="SCROLL"
-            aria-label="Previous Era"
-          >
-            ← PREV
-          </button>
-          <span id="era-counter" class="era-step-counter">01 / 05</span>
-          <button
-            id="era-next"
-            class="era-step-btn"
-            type="button"
-            data-cursor="SCROLL"
-            aria-label="Next Era"
-          >
-            NEXT →
-          </button>
-        </nav>
+        <div class="hud-footer">
+          <div class="hud-era-readout" aria-live="polite">
+            <span id="epoch-eyebrow" class="hud-eyebrow">EPOCH I · INDUS VALLEY</span>
+            <span id="year-readout" class="hud-year">2600 BCE</span>
+          </div>
+
+          <nav class="era-stepper" aria-label="Era Stepper">
+            <button
+              id="era-prev"
+              class="era-step-btn"
+              type="button"
+              data-cursor="SCROLL"
+              aria-label="Previous Era"
+            >
+              ← Prev
+            </button>
+            <span id="era-counter" class="era-step-counter">01 / 05</span>
+            <button
+              id="era-next"
+              class="era-step-btn"
+              type="button"
+              data-cursor="SCROLL"
+              aria-label="Next Era"
+            >
+              Next →
+            </button>
+          </nav>
+        </div>
 
         <div id="scroll-cue" class="scroll-cue" aria-hidden="true">
-          <span class="scroll-cue-label">SCROLL TO EXPLORE</span>
+          <span class="scroll-cue-label">Scroll</span>
           <span class="scroll-cue-line"></span>
         </div>
 
@@ -179,7 +164,7 @@
             type="button"
             data-cursor="OPEN"
           >
-            RETURN TO GALLERY [ESC]
+            ← Back to gallery [ESC]
           </button>
         </aside>
 

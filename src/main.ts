@@ -262,13 +262,15 @@ function bootstrap(): void {
   if (engine) {
     engine.onFrame((delta, elapsed) => {
       if (preloader && !preloader.entered && splineCamera) {
-        const idleBreath = Math.sin(elapsed * 0.32) * 0.004 + 0.004;
+        const idleBreath = Math.sin(elapsed * 0.28) * 0.005 + 0.005;
         splineCamera.setProgress(idleBreath);
       }
       splineCamera?.update(delta);
       const velocity = scrollManager?.velocity ?? 0;
       const progress = scrollManager?.progress ?? 0;
+      const focusDist = splineCamera?.isInspecting ? 2.6 : 8.5;
       if (engine) {
+        engine.setAtmosphere(progress, focusDist);
         chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
         audio?.update(engine.camera, velocity);
       }

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { EPOCHS, type ArtifactSpec, type EpochId, type EpochSpec } from '../data/epochs';
 import { SHADERS } from '../shaders';
-import { HumanPresenceGroup } from './HumanPresence';
+import {
+  createFoliageSilhouetteTexture,
+  createStoneNormalTexture,
+} from './ProceduralTextures';
 import { VisualReelTexture } from './VisualReelTexture';
 
 export interface ArtifactHandle {
@@ -14,11 +17,14 @@ export interface ArtifactHandle {
 }
 
 interface DynamicUpdaters {
+  skyMaterial: THREE.ShaderMaterial | null;
   waterMaterial: THREE.ShaderMaterial | null;
   dustMaterial: THREE.ShaderMaterial | null;
   reliefMaterials: THREE.ShaderMaterial[];
   khadiMaterials: THREE.ShaderMaterial[];
   blueprintMaterial: THREE.ShaderMaterial | null;
+  foliageMaterials: THREE.ShaderMaterial[];
+  sunbeamMaterials: THREE.ShaderMaterial[];
   eraPortals: Array<{
     material: THREE.ShaderMaterial;
     zPosition: number;
@@ -27,12 +33,7 @@ interface DynamicUpdaters {
     reel: VisualReelTexture;
     zPosition: number;
   }>;
-  armillaryArcs: THREE.Mesh[];
   astrolabeRete: THREE.Group | null;
-  charkhaWheel: THREE.Group | null;
-  charkhaSpindle: THREE.Mesh | null;
-  aryabhataBus: THREE.Group | null;
-  pashupatiSeal: THREE.Group | null;
 }
 
 export class Chambers {
@@ -42,27 +43,24 @@ export class Chambers {
   private readonly disposables: Array<{ dispose(): void }> = [];
   private readonly raycaster = new THREE.Raycaster();
   private readonly plasterBump: THREE.Texture;
-  private readonly humanPresence: HumanPresenceGroup;
+  private readonly stoneNormal: THREE.CanvasTexture;
 
   private readonly dynamic: DynamicUpdaters = {
+    skyMaterial: null,
     waterMaterial: null,
     dustMaterial: null,
     reliefMaterials: [],
     khadiMaterials: [],
     blueprintMaterial: null,
+    foliageMaterials: [],
+    sunbeamMaterials: [],
     eraPortals: [],
     visualReels: [],
-    armillaryArcs: [],
     astrolabeRete: null,
-    charkhaWheel: null,
-    charkhaSpindle: null,
-    aryabhataBus: null,
-    pashupatiSeal: null,
   };
 
   private hoveredId: string | null = null;
   private activeId: string | null = null;
-  private charkhaAngularVelocity = 0.22;
 
   constructor(scene: THREE.Scene, maxDpr = 2) {
     const loader = new THREE.TextureLoader();
@@ -71,9 +69,12 @@ export class Chambers {
     this.plasterBump.wrapT = THREE.RepeatWrapping;
     this.plasterBump.repeat.set(4, 4);
 
-    this.humanPresence = new HumanPresenceGroup(this.plasterBump);
+    this.stoneNormal = this.track(createStoneNormalTexture(512));
 
-    this.buildCorridorSpine();
+    this.buildSkyDome();
+    this.buildCorridorArchitecture();
+    this.buildHangingFoliage();
+    this.buildSunbeams();
     this.buildDustMotes(maxDpr);
     this.buildEraPortals();
 
@@ -136,6 +137,18 @@ export class Chambers {
       }
     }
 
+    for (const mat of this.dynamic.foliageMaterials) {
+      if (mat.uniforms['uTime']) {
+        mat.uniforms['uTime'].value = elapsed;
+      }
+    }
+
+    for (const mat of this.dynamic.sunbeamMaterials) {
+      if (mat.uniforms['uTime']) {
+        mat.uniforms['uTime'].value = elapsed;
+      }
+    }
+
     for (const mat of this.dynamic.reliefMaterials) {
       if (mat.uniforms['uTime']) {
         mat.uniforms['uTime'].value = elapsed;
@@ -148,7 +161,7 @@ export class Chambers {
       }
       if (portal.material.uniforms['uProximity']) {
         const dist = Math.abs(cameraZ - portal.zPosition);
-        const proximity = THREE.MathUtils.clamp(1.15 - dist / 22, 0.15, 0.85);
+        const proximity = THREE.MathUtils.clamp(1.15 - dist / 22, 0.12, 0.75);
         portal.material.uniforms['uProximity'].value = proximity;
       }
     }
@@ -169,8 +182,8 @@ export class Chambers {
       const cosmosEpoch = EPOCHS[EPOCHS.length - 1];
       if (cosmosEpoch && this.dynamic.blueprintMaterial.uniforms['uTransition']) {
         const distToCosmos = Math.max(0, cameraZ - cosmosEpoch.chamberZ);
-        const targetTransition = THREE.MathUtils.clamp(1.0 - distToCosmos / 24, 0.14, 1.0);
-        const current = Number(this.dynamic.blueprintMaterial.uniforms['uTransition'].value ?? 0.14);
+        const targetTransition = THREE.MathUtils.clamp(1.0 - distToCosmos / 24, 0.25, 1.0);
+        const current = Number(this.dynamic.blueprintMaterial.uniforms['uTransition'].value ?? 0.25);
         this.dynamic.blueprintMaterial.uniforms['uTransition'].value = THREE.MathUtils.lerp(
           current,
           targetTransition,
@@ -185,58 +198,24 @@ export class Chambers {
       }
     }
 
-    if (this.dynamic.pashupatiSeal) {
-      this.dynamic.pashupatiSeal.rotation.y = Math.sin(elapsed * 0.35) * 0.12;
-    }
-
-    this.dynamic.armillaryArcs.forEach((arc, index) => {
-      const dir = index % 2 === 0 ? 1 : -1;
-      arc.rotation.y += delta * (0.14 + index * 0.06) * dir;
-    });
-
     if (this.dynamic.astrolabeRete) {
-      this.dynamic.astrolabeRete.rotation.z = elapsed * 0.12;
+      this.dynamic.astrolabeRete.rotation.z = elapsed * 0.08;
     }
-
-    const targetSpeed = 0.2 + Math.min(Math.abs(scrollVelocity) * 0.14, 12);
-    const blend = 1 - Math.exp(-5.0 * delta);
-    this.charkhaAngularVelocity = THREE.MathUtils.lerp(
-      this.charkhaAngularVelocity,
-      targetSpeed,
-      blend
-    );
-
-    if (this.dynamic.charkhaWheel) {
-      const sign = scrollVelocity < -0.05 ? -1 : 1;
-      this.dynamic.charkhaWheel.rotation.z -=
-        delta * this.charkhaAngularVelocity * sign;
-    }
-    if (this.dynamic.charkhaSpindle) {
-      this.dynamic.charkhaSpindle.rotation.x +=
-        delta * this.charkhaAngularVelocity * 3.0;
-    }
-
-    if (this.dynamic.aryabhataBus) {
-      this.dynamic.aryabhataBus.rotation.y = elapsed * 0.18;
-    }
-
-    this.humanPresence.update(elapsed, scrollVelocity);
 
     for (const [id, handle] of this.artifacts) {
       const isHovered = this.hoveredId === id;
       const isActive = this.activeId === id;
       const frameMat = handle.plinthFrame.material as THREE.LineBasicMaterial;
-      const targetOpacity = isActive ? 0.95 : isHovered ? 0.72 : 0.22;
+      const targetOpacity = isActive ? 0.92 : isHovered ? 0.68 : 0.2;
       frameMat.opacity = THREE.MathUtils.lerp(frameMat.opacity, targetOpacity, 0.14);
 
-      const targetScale = isActive ? 1.06 : isHovered ? 1.03 : 1.0;
+      const targetScale = isActive ? 1.05 : isHovered ? 1.025 : 1.0;
       const s = THREE.MathUtils.lerp(handle.plinthFrame.scale.x, targetScale, 0.14);
       handle.plinthFrame.scale.set(s, 1, s);
     }
   }
 
   public dispose(): void {
-    this.humanPresence.dispose();
     for (const entry of this.dynamic.visualReels) {
       entry.reel.dispose();
     }
@@ -254,81 +233,234 @@ export class Chambers {
     return resource;
   }
 
-  private createPlasterMaterial(color: number, roughness = 0.88): THREE.MeshStandardMaterial {
+  private createStoneMaterial(color: number, roughness = 0.86): THREE.MeshStandardMaterial {
     return this.track(
       new THREE.MeshStandardMaterial({
         color,
         roughness,
-        metalness: 0.04,
+        metalness: 0.03,
         bumpMap: this.plasterBump,
-        bumpScale: 0.022,
+        bumpScale: 0.02,
+        normalMap: this.stoneNormal,
+        normalScale: new THREE.Vector2(0.45, 0.45),
       })
     );
   }
 
-  private buildCorridorSpine(): void {
+  private createPlasterMaterial(color: number, roughness = 0.9): THREE.MeshStandardMaterial {
+    return this.track(
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness: 0.02,
+        bumpMap: this.plasterBump,
+        bumpScale: 0.024,
+      })
+    );
+  }
+
+  private buildSkyDome(): void {
+    const skyGeo = this.track(new THREE.SphereGeometry(145, 24, 16));
+    const skyMat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.skyVert,
+        fragmentShader: SHADERS.skyFrag,
+        uniforms: {
+          uZenithColor: { value: new THREE.Color(0xe6dccb) },
+          uHorizonColor: { value: new THREE.Color(0xf6ead6) },
+          uSunColor: { value: new THREE.Color(0xfff1cf) },
+          uSunDir: { value: new THREE.Vector3(0.45, 0.28, -0.85) },
+        },
+        side: THREE.BackSide,
+        depthWrite: false,
+      })
+    );
+    this.dynamic.skyMaterial = skyMat;
+    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    skyMesh.position.set(0, 0, -52);
+    this.root.add(skyMesh);
+  }
+
+  private createArchGeometry(
+    outerHalfW: number,
+    outerH: number,
+    openingHalfW: number,
+    springH: number,
+    apexH: number,
+    depth: number,
+    pointed: boolean
+  ): THREE.ExtrudeGeometry {
+    const shape = new THREE.Shape();
+    shape.moveTo(-outerHalfW, 0);
+    shape.lineTo(outerHalfW, 0);
+    shape.lineTo(outerHalfW, outerH);
+    shape.lineTo(-outerHalfW, outerH);
+    shape.closePath();
+
+    const hole = new THREE.Path();
+    hole.moveTo(-openingHalfW, 0);
+    hole.lineTo(-openingHalfW, springH);
+    if (pointed) {
+      hole.quadraticCurveTo(-openingHalfW * 0.82, apexH - 0.35, 0, apexH);
+      hole.quadraticCurveTo(openingHalfW * 0.82, apexH - 0.35, openingHalfW, springH);
+    } else {
+      hole.absarc(0, springH, openingHalfW, Math.PI, 0, true);
+    }
+    hole.lineTo(openingHalfW, 0);
+    hole.closePath();
+    shape.holes.push(hole);
+
+    const geo = this.track(
+      new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelSize: 0.028,
+        bevelThickness: 0.028,
+        bevelSegments: 2,
+        curveSegments: 32,
+      })
+    );
+    return geo;
+  }
+
+  private buildCorridorArchitecture(): void {
     const totalLength = EPOCHS.length * 32;
     const centerZ = -totalLength * 0.42;
-    const floorGeo = this.track(new THREE.PlaneGeometry(36, totalLength));
-    const floorMat = this.createPlasterMaterial(0xeae4d7, 0.92);
+
+    const floorGeo = this.track(new THREE.PlaneGeometry(38, totalLength));
+    const floorMat = this.createStoneMaterial(0xe7dfd0, 0.9);
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, centerZ);
     floor.receiveShadow = true;
     this.root.add(floor);
 
-    const wainscotMat = this.createPlasterMaterial(0xe2dacb, 0.88);
-    const wallGeo = this.track(new THREE.BoxGeometry(0.65, 5.8, totalLength));
-    for (const side of [-7.4, 7.4]) {
-      const wall = new THREE.Mesh(wallGeo, wainscotMat);
-      wall.position.set(side, 2.9, centerZ);
+    const galleryWallMat = this.createPlasterMaterial(0xdfd6c6, 0.9);
+    const wallGeo = this.track(new THREE.BoxGeometry(0.85, 6.2, totalLength));
+    for (const side of [-7.6, 7.6]) {
+      const wall = new THREE.Mesh(wallGeo, galleryWallMat);
+      wall.position.set(side, 3.1, centerZ);
       wall.receiveShadow = true;
       this.root.add(wall);
     }
 
-    const pilasterMat = this.createPlasterMaterial(0xd8cfbe, 0.86);
-    const pilasterGeo = this.track(new THREE.BoxGeometry(0.45, 5.8, 0.55));
-    const beamGeo = this.track(new THREE.BoxGeometry(15.2, 0.36, 0.45));
-    for (let z = 10; z >= -122; z -= 6.5) {
-      for (const side of [-6.9, 6.9]) {
-        const pilaster = new THREE.Mesh(pilasterGeo, pilasterMat);
-        pilaster.position.set(side, 2.9, z);
-        pilaster.castShadow = true;
-        pilaster.receiveShadow = true;
-        this.root.add(pilaster);
-      }
-
-      const beam = new THREE.Mesh(beamGeo, pilasterMat);
-      beam.position.set(0, 5.85, z);
-      beam.castShadow = true;
-      this.root.add(beam);
+    const colonnadeArchGeo = this.createArchGeometry(7.2, 6.0, 3.35, 3.1, 5.05, 0.52, false);
+    const stoneMat = this.createStoneMaterial(0xdad0be, 0.86);
+    for (let z = 6.2; z >= -114; z -= 6.5) {
+      const arch = new THREE.Mesh(colonnadeArchGeo, stoneMat);
+      arch.position.set(0, 0, z);
+      arch.castShadow = true;
+      arch.receiveShadow = true;
+      this.root.add(arch);
     }
 
-    const inlayGeo = this.track(new THREE.BoxGeometry(0.06, 0.01, totalLength));
-    const inlayMat = this.createPlasterMaterial(0xb84a27, 0.84);
-    for (const xOffset of [-3.4, 3.4]) {
-      const inlay = new THREE.Mesh(inlayGeo, inlayMat);
-      inlay.position.set(xOffset, 0.005, centerZ);
-      inlay.receiveShadow = true;
-      this.root.add(inlay);
+    const curbGeo = this.track(new THREE.BoxGeometry(0.45, 0.14, totalLength));
+    const curbMat = this.createStoneMaterial(0xcbbca6, 0.88);
+    for (const side of [-3.55, 3.55]) {
+      const curb = new THREE.Mesh(curbGeo, curbMat);
+      curb.position.set(side, 0.07, centerZ);
+      curb.receiveShadow = true;
+      curb.castShadow = true;
+      this.root.add(curb);
+    }
+  }
+
+  private buildHangingFoliage(): void {
+    const leftTex = this.track(createFoliageSilhouetteTexture('left', 512));
+    const rightTex = this.track(createFoliageSilhouetteTexture('right', 512));
+
+    const planeGeo = this.track(new THREE.PlaneGeometry(5.6, 4.8, 8, 12));
+
+    const placements: Array<{
+      x: number;
+      y: number;
+      z: number;
+      rotY: number;
+      side: 'left' | 'right';
+      opacity: number;
+    }> = [
+      { x: -2.4, y: 3.3, z: 7.4, rotY: 0.12, side: 'left', opacity: 0.82 },
+      { x: 2.5, y: 3.45, z: 6.2, rotY: -0.14, side: 'right', opacity: 0.78 },
+      { x: -2.8, y: 3.5, z: -10.5, rotY: 0.16, side: 'left', opacity: 0.72 },
+      { x: 2.75, y: 3.35, z: -36.5, rotY: -0.15, side: 'right', opacity: 0.72 },
+      { x: -2.7, y: 3.4, z: -62.5, rotY: 0.14, side: 'left', opacity: 0.7 },
+      { x: 2.7, y: 3.45, z: -88.5, rotY: -0.14, side: 'right', opacity: 0.68 },
+    ];
+
+    placements.forEach((p, idx) => {
+      const mat = this.track(
+        new THREE.ShaderMaterial({
+          vertexShader: SHADERS.foliageVert,
+          fragmentShader: SHADERS.foliageFrag,
+          uniforms: {
+            uTime: { value: 0 },
+            uPhase: { value: idx * 1.35 },
+            uSwayAmplitude: { value: 0.16 },
+            uMap: { value: p.side === 'left' ? leftTex : rightTex },
+            uSilhouetteColor: { value: new THREE.Color(0x3a372f) },
+            uRimColor: { value: new THREE.Color(0xcab48c) },
+            uOpacity: { value: p.opacity },
+          },
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      this.dynamic.foliageMaterials.push(mat);
+
+      const foliage = new THREE.Mesh(planeGeo, mat);
+      foliage.position.set(p.x, p.y, p.z);
+      foliage.rotation.y = p.rotY;
+      this.root.add(foliage);
+    });
+  }
+
+  private buildSunbeams(): void {
+    const beamGeo = this.track(new THREE.PlaneGeometry(3.8, 10.5, 1, 1));
+
+    for (let i = 0; i < 12; i++) {
+      const zPos = 4.5 - i * 9.8;
+      const mat = this.track(
+        new THREE.ShaderMaterial({
+          vertexShader: SHADERS.sunbeamVert,
+          fragmentShader: SHADERS.sunbeamFrag,
+          uniforms: {
+            uTime: { value: 0 },
+            uBeamColor: { value: new THREE.Color(0xfff1cf) },
+            uIntensity: { value: 0.17 },
+            uSeed: { value: i * 2.3 },
+          },
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      this.dynamic.sunbeamMaterials.push(mat);
+
+      const beam = new THREE.Mesh(beamGeo, mat);
+      beam.position.set(i % 2 === 0 ? 1.15 : -0.9, 3.1, zPos);
+      beam.rotation.z = 0.42;
+      beam.rotation.y = i % 2 === 0 ? -0.28 : 0.28;
+      this.root.add(beam);
     }
   }
 
   private buildDustMotes(maxDpr: number): void {
-    const count = 240;
+    const count = 260;
     const positions = new Float32Array(count * 3);
     const scales = new Float32Array(count);
     const phases = new Float32Array(count);
     const speeds = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 11;
-      positions[i * 3 + 1] = Math.random() * 5.0 + 0.35;
+      positions[i * 3] = (Math.random() - 0.5) * 6.8;
+      positions[i * 3 + 1] = Math.random() * 4.4 + 0.35;
       positions[i * 3 + 2] = 8 - Math.random() * 124;
 
-      scales[i] = 0.4 + Math.random() * 0.8;
+      scales[i] = 0.42 + Math.random() * 0.78;
       phases[i] = Math.random() * Math.PI * 2;
-      speeds[i] = 0.2 + Math.random() * 0.38;
+      speeds[i] = 0.2 + Math.random() * 0.36;
     }
 
     const geometry = this.track(new THREE.BufferGeometry());
@@ -346,23 +478,23 @@ export class Chambers {
           uTime: { value: 0 },
           uPixelRatio: { value: pixelRatio },
           uScrollVelocity: { value: 0 },
-          uDustColor: { value: new THREE.Color(0xcabca4) },
-          uAccentColor: { value: new THREE.Color(0xb84a27) },
+          uDustColor: { value: new THREE.Color(0xfff2d2) },
+          uAccentColor: { value: new THREE.Color(0xe6be8a) },
         },
         transparent: true,
         depthWrite: false,
-        blending: THREE.NormalBlending,
+        blending: THREE.AdditiveBlending,
       })
     );
 
     this.dynamic.dustMaterial = material;
     const points = new THREE.Points(geometry, material);
-    points.name = 'gallery-dust-motes';
+    points.name = 'sunbeam-dust-motes';
     this.root.add(points);
   }
 
   private buildEraPortals(): void {
-    const portalGeo = this.track(new THREE.PlaneGeometry(7.2, 5.2, 1, 1));
+    const portalGeo = this.track(new THREE.PlaneGeometry(6.8, 5.0, 1, 1));
 
     for (let i = 0; i < EPOCHS.length - 1; i++) {
       const current = EPOCHS[i];
@@ -377,10 +509,10 @@ export class Chambers {
           fragmentShader: SHADERS.eraPortalFrag,
           uniforms: {
             uTime: { value: 0 },
-            uProximity: { value: 0.3 },
+            uProximity: { value: 0.25 },
             uColorA: { value: new THREE.Color(current.palette.plaster) },
             uColorB: { value: new THREE.Color(next.palette.plaster) },
-            uAccentColor: { value: new THREE.Color(0xb84a27) },
+            uAccentColor: { value: new THREE.Color(0xe8d9be) },
           },
           transparent: true,
           depthWrite: false,
@@ -389,8 +521,7 @@ export class Chambers {
       );
 
       const portalMesh = new THREE.Mesh(portalGeo, material);
-      portalMesh.position.set(0, 2.6, midZ);
-      portalMesh.name = `era-threshold-${current.id}-to-${next.id}`;
+      portalMesh.position.set(0, 2.5, midZ);
       this.root.add(portalMesh);
 
       this.dynamic.eraPortals.push({
@@ -414,34 +545,27 @@ export class Chambers {
     });
 
     const frameGroup = new THREE.Group();
-    frameGroup.position.set(x, 1.9, z);
+    frameGroup.position.set(x, 1.85, z);
     frameGroup.rotation.y = rotY;
 
-    const screenGeo = this.track(new THREE.PlaneGeometry(2.4, 1.5));
+    const screenGeo = this.track(new THREE.PlaneGeometry(2.1, 1.32));
     const screenMat = this.track(
       new THREE.MeshStandardMaterial({
         map: reel.texture,
-        roughness: 0.85,
+        roughness: 0.88,
         metalness: 0.02,
       })
     );
     const screen = new THREE.Mesh(screenGeo, screenMat);
-    screen.position.z = 0.045;
+    screen.position.z = 0.04;
     frameGroup.add(screen);
 
-    const backingGeo = this.track(new THREE.BoxGeometry(2.58, 1.68, 0.08));
-    const backingMat = this.createPlasterMaterial(0xded6c6, 0.8);
+    const backingGeo = this.track(new THREE.BoxGeometry(2.26, 1.48, 0.07));
+    const backingMat = this.createStoneMaterial(0xd8cfbe, 0.86);
     const backing = new THREE.Mesh(backingGeo, backingMat);
     backing.castShadow = true;
     backing.receiveShadow = true;
     frameGroup.add(backing);
-
-    const standGeo = this.track(new THREE.BoxGeometry(0.18, 1.05, 0.14));
-    const stand = new THREE.Mesh(standGeo, backingMat);
-    stand.position.y = -1.35;
-    stand.castShadow = true;
-    stand.receiveShadow = true;
-    frameGroup.add(stand);
 
     chamberGroup.add(frameGroup);
   }
@@ -450,10 +574,6 @@ export class Chambers {
     const chamberGroup = new THREE.Group();
     chamberGroup.name = `chamber-${epoch.id}`;
     chamberGroup.position.set(0, 0, epoch.chamberZ);
-
-    const galleryWash = new THREE.PointLight(0xfff4e0, 9, 24, 1.5);
-    galleryWash.position.set(-2.5, 4.8, 2.2);
-    chamberGroup.add(galleryWash);
 
     const builderMap: Record<EpochId, (group: THREE.Group, spec: EpochSpec) => void> = {
       'indus-valley': (g, s) => this.buildIndusChamber(g, s),
@@ -469,9 +589,9 @@ export class Chambers {
     this.buildVisualReelDisplay(
       chamberGroup,
       epoch,
-      isEven ? 3.55 : -3.55,
-      1.75,
-      isEven ? -0.42 : 0.42
+      isEven ? 3.85 : -3.85,
+      1.55,
+      isEven ? -0.48 : 0.48
     );
 
     this.root.add(chamberGroup);
@@ -490,13 +610,13 @@ export class Chambers {
     artifactRoot.add(artifactContent);
 
     const frameGeo = this.track(
-      new THREE.EdgesGeometry(this.track(new THREE.BoxGeometry(1.55, 0.03, 1.55)))
+      new THREE.EdgesGeometry(this.track(new THREE.BoxGeometry(1.42, 0.02, 1.42)))
     );
     const frameMat = this.track(
       new THREE.LineBasicMaterial({
         color: 0xb84a27,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.2,
       })
     );
     const plinthFrame = new THREE.LineSegments(frameGeo, frameMat);
@@ -536,68 +656,32 @@ export class Chambers {
   }
 
   private buildIndusChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createPlasterMaterial(epoch.palette.stone, 0.88);
+    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.86);
     const plasterMat = this.createPlasterMaterial(epoch.palette.plaster, 0.9);
-    const terracottaMat = this.createPlasterMaterial(epoch.palette.accent, 0.85);
+    const terracottaMat = this.createStoneMaterial(epoch.palette.accent, 0.82);
 
     const stepCount = 4;
     for (let i = 0; i < stepCount; i++) {
-      const span = 10.2 - i * 1.45;
-      const stepHeight = 0.22;
-      const geo = this.track(new THREE.BoxGeometry(span, stepHeight, span * 0.88));
+      const span = 6.6 - i * 0.95;
+      const stepHeight = 0.16;
+      const geo = this.track(new THREE.BoxGeometry(span, stepHeight, span * 0.92));
       const mesh = new THREE.Mesh(geo, i % 2 === 0 ? plasterMat : stoneMat);
-      mesh.position.set(0, (stepCount - 1 - i) * stepHeight * 0.5 - 0.15, -1.2);
+      mesh.position.set(0, (stepCount - 1 - i) * stepHeight * 0.5 - 0.1, -1.2);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
     }
 
-    const wallGeo = this.track(new THREE.BoxGeometry(1.15, 3.1, 9.6));
-    for (const side of [-5.1, 5.1]) {
-      const wall = new THREE.Mesh(wallGeo, stoneMat);
-      wall.position.set(side, 1.55, -1.2);
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      group.add(wall);
-    }
-
-    const rearWall = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(9.6, 3.4, 0.65)),
-      stoneMat
-    );
-    rearWall.position.set(0, 1.7, -5.85);
-    rearWall.castShadow = true;
-    rearWall.receiveShadow = true;
-    group.add(rearWall);
-
-    const buttressGeo = this.track(new THREE.BoxGeometry(0.85, 3.7, 0.95));
-    for (const bx of [-3.1, -1.05, 1.05, 3.1]) {
-      const buttress = new THREE.Mesh(buttressGeo, plasterMat);
-      buttress.position.set(bx, 1.85, -5.45);
-      buttress.castShadow = true;
-      buttress.receiveShadow = true;
-      group.add(buttress);
-    }
-
-    const fgPierGeo = this.track(new THREE.BoxGeometry(0.75, 1.6, 0.75));
-    for (const fx of [-3.4, 3.4]) {
-      const pier = new THREE.Mesh(fgPierGeo, terracottaMat);
-      pier.position.set(fx, 0.8, 2.75);
-      pier.castShadow = true;
-      pier.receiveShadow = true;
-      group.add(pier);
-    }
-
-    const waterGeo = this.track(new THREE.PlaneGeometry(4.4, 3.8, 44, 44));
+    const waterGeo = this.track(new THREE.PlaneGeometry(4.2, 3.8, 44, 44));
     const waterMat = this.track(
       new THREE.ShaderMaterial({
         vertexShader: SHADERS.waterVert,
         fragmentShader: SHADERS.waterFrag,
         uniforms: {
           uTime: { value: 0 },
-          uRippleAmplitude: { value: 0.022 },
-          uDeepColor: { value: new THREE.Color(0x4f6166) },
-          uCausticColor: { value: new THREE.Color(0xefe7d6) },
+          uRippleAmplitude: { value: 0.02 },
+          uDeepColor: { value: new THREE.Color(0x4b5d62) },
+          uCausticColor: { value: new THREE.Color(0xf6ecd8) },
           uEdgeColor: { value: new THREE.Color(0xb84a27) },
         },
         transparent: true,
@@ -607,14 +691,14 @@ export class Chambers {
 
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.set(0, 0.3, -1.2);
+    water.position.set(0, 0.25, -1.2);
     group.add(water);
 
     const plinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.35, 0.96, 1.35)),
-      plasterMat
+      this.track(new THREE.BoxGeometry(1.28, 0.92, 1.28)),
+      stoneMat
     );
-    plinth.position.set(0, 0.48, -1.2);
+    plinth.position.set(0, 0.46, -1.2);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     group.add(plinth);
@@ -636,7 +720,7 @@ export class Chambers {
     this.dynamic.reliefMaterials.push(steatiteMat);
 
     const slab = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.02, 1.02, 0.18)),
+      this.track(new THREE.BoxGeometry(0.98, 0.98, 0.16)),
       steatiteMat
     );
     slab.castShadow = true;
@@ -644,65 +728,18 @@ export class Chambers {
     sealGroup.add(slab);
 
     const baseStep = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.16, 0.12, 0.34)),
+      this.track(new THREE.BoxGeometry(1.12, 0.1, 0.3)),
       terracottaMat
     );
-    baseStep.position.y = -0.54;
+    baseStep.position.y = -0.5;
     baseStep.castShadow = true;
     sealGroup.add(baseStep);
 
-    const reliefDais = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.42, 0.08, 0.05)),
-      stoneMat
-    );
-    reliefDais.position.set(0, -0.24, 0.1);
-    const reliefTorso = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.18, 0.3, 0.06)),
-      stoneMat
-    );
-    reliefTorso.position.set(0, -0.02, 0.11);
-    const reliefCrown = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.32, 0.08, 0.05)),
-      terracottaMat
-    );
-    reliefCrown.position.set(0, 0.2, 0.11);
-    sealGroup.add(reliefDais, reliefTorso, reliefCrown);
-
-    for (let i = -2; i <= 2; i++) {
-      const glyph = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(0.05, 0.11, 0.03)),
-        terracottaMat
-      );
-      glyph.position.set(i * 0.14, 0.38, 0.1);
-      sealGroup.add(glyph);
-    }
-
-    this.dynamic.pashupatiSeal = sealGroup;
     this.registerArtifact(group, epoch, sealGroup, [1.6, 1.6, 1.2]);
-
-    this.humanPresence.addFigures(
-      group,
-      [
-        {
-          pose: 'waterBearer',
-          position: [2.75, 0.28, 0.55],
-          rotationY: -0.45,
-          scale: 0.94,
-          tint: 0x99826a,
-        },
-        {
-          pose: 'kneelingAttendant',
-          position: [-2.45, 0.28, -2.55],
-          rotationY: 0.52,
-          scale: 0.92,
-          tint: 0x87725d,
-        },
-      ]
-    );
   }
 
   private buildClassicalChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createPlasterMaterial(epoch.palette.stone, 0.85);
+    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.85);
     const carvedMat = this.track(
       new THREE.ShaderMaterial({
         vertexShader: SHADERS.surfaceVert,
@@ -725,195 +762,78 @@ export class Chambers {
         metalness: 0.72,
       })
     );
-    const terracottaMat = this.createPlasterMaterial(epoch.palette.accent, 0.82);
 
-    const shaftGeo = this.track(new THREE.CylinderGeometry(0.32, 0.36, 4.1, 8));
-    const capGeo = this.track(new THREE.BoxGeometry(0.95, 0.34, 0.95));
-    const baseGeo = this.track(new THREE.BoxGeometry(1.02, 0.36, 1.02));
-    const lintelGeo = this.track(new THREE.BoxGeometry(8.2, 0.42, 0.72));
-
-    for (let row = 0; row < 4; row++) {
-      const zPos = 3.2 - row * 2.9;
-      for (const side of [-3.6, 3.6]) {
-        const pillar = new THREE.Group();
-        pillar.position.set(side, 0, zPos);
-
-        const base = new THREE.Mesh(baseGeo, carvedMat);
-        base.position.y = 0.18;
-        base.castShadow = true;
-        base.receiveShadow = true;
-
-        const shaft = new THREE.Mesh(shaftGeo, stoneMat);
-        shaft.position.y = 2.4;
-        shaft.castShadow = true;
-        shaft.receiveShadow = true;
-
-        const cap = new THREE.Mesh(capGeo, carvedMat);
-        cap.position.y = 4.62;
-        cap.castShadow = true;
-
-        pillar.add(base, shaft, cap);
-        group.add(pillar);
-      }
-
-      const lintel = new THREE.Mesh(lintelGeo, stoneMat);
-      lintel.position.set(0, 5.0, zPos);
-      lintel.castShadow = true;
-      lintel.receiveShadow = true;
-      group.add(lintel);
-    }
-
-    const apsePanelGeo = this.track(new THREE.BoxGeometry(2.6, 4.4, 0.48));
-    for (let idx = -1; idx <= 1; idx++) {
-      const panel = new THREE.Mesh(apsePanelGeo, carvedMat);
-      const angle = idx * 0.32;
-      panel.position.set(Math.sin(angle) * 2.55, 2.2, -5.7 + Math.abs(idx) * 0.55);
-      panel.rotation.y = -angle;
-      panel.castShadow = true;
-      panel.receiveShadow = true;
-      group.add(panel);
-    }
+    const apseArchGeo = this.createArchGeometry(3.4, 4.9, 2.2, 2.5, 4.1, 0.44, false);
+    const apseArch = new THREE.Mesh(apseArchGeo, carvedMat);
+    apseArch.position.set(0, 0, -4.6);
+    apseArch.castShadow = true;
+    apseArch.receiveShadow = true;
+    group.add(apseArch);
 
     const plinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.3, 0.86, 1.3)),
+      this.track(new THREE.BoxGeometry(1.3, 0.92, 1.3)),
       stoneMat
     );
-    plinth.position.set(0, 0.43, -1.0);
+    plinth.position.set(0, 0.46, -1.0);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     group.add(plinth);
 
-    const armillaryGroup = new THREE.Group();
-    const arcConfigs = [
-      { outer: 0.78, inner: 0.7, tiltX: 0.3, tiltZ: 0.12 },
-      { outer: 0.64, inner: 0.56, tiltX: -0.45, tiltZ: 0.42 },
-      { outer: 0.5, inner: 0.43, tiltX: 0.78, tiltZ: -0.25 },
-    ];
+    const steleGroup = new THREE.Group();
+    const steleSlab = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(1.06, 1.28, 0.16)),
+      carvedMat
+    );
+    steleSlab.castShadow = true;
+    steleSlab.receiveShadow = true;
+    steleGroup.add(steleSlab);
 
-    for (const cfg of arcConfigs) {
-      const arcShape = new THREE.Shape();
-      arcShape.absarc(0, 0, cfg.outer, 0, Math.PI * 2, false);
-      const hole = new THREE.Path();
-      hole.absarc(0, 0, cfg.inner, 0, Math.PI * 2, true);
-      arcShape.holes.push(hole);
-
-      const arcGeo = this.track(
-        new THREE.ExtrudeGeometry(arcShape, {
-          depth: 0.045,
-          bevelEnabled: true,
-          bevelSize: 0.008,
-          bevelThickness: 0.008,
-          bevelSegments: 2,
+    const meridianShape = new THREE.Shape();
+    meridianShape.absarc(0, 0.08, 0.36, 0, Math.PI * 2, false);
+    const meridianHole = new THREE.Path();
+    meridianHole.absarc(0, 0.08, 0.31, 0, Math.PI * 2, true);
+    meridianShape.holes.push(meridianHole);
+    const meridianRing = new THREE.Mesh(
+      this.track(
+        new THREE.ExtrudeGeometry(meridianShape, {
+          depth: 0.025,
+          bevelEnabled: false,
           curveSegments: 40,
         })
-      );
-      arcGeo.center();
-
-      const arcMesh = new THREE.Mesh(arcGeo, bronzeMat);
-      arcMesh.rotation.set(cfg.tiltX, 0, cfg.tiltZ);
-      arcMesh.castShadow = true;
-      armillaryGroup.add(arcMesh);
-      this.dynamic.armillaryArcs.push(arcMesh);
-    }
-
-    const gnomonDisc = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 24)),
-      terracottaMat
-    );
-    gnomonDisc.rotation.x = Math.PI / 2;
-    gnomonDisc.castShadow = true;
-    armillaryGroup.add(gnomonDisc);
-
-    const axisBar = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.03, 1.72, 0.03)),
+      ),
       bronzeMat
     );
-    axisBar.rotation.z = 0.41;
-    axisBar.castShadow = true;
-    armillaryGroup.add(axisBar);
+    meridianRing.position.z = 0.085;
+    steleGroup.add(meridianRing);
 
-    this.registerArtifact(group, epoch, armillaryGroup, [1.8, 1.8, 1.8]);
-
-    this.humanPresence.addFigures(
-      group,
-      [
-        {
-          pose: 'seatedScholar',
-          position: [-2.3, 0, 0.85],
-          rotationY: 0.42,
-          scale: 0.98,
-          tint: 0x7e7466,
-        },
-        {
-          pose: 'seatedScholar',
-          position: [2.45, 0, -2.9],
-          rotationY: -0.48,
-          scale: 0.94,
-          tint: 0x8f8576,
-        },
-      ]
+    const gnomon = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(0.025, 0.68, 0.04)),
+      bronzeMat
     );
+    gnomon.position.set(0, 0.08, 0.095);
+    gnomon.rotation.z = 0.41;
+    steleGroup.add(gnomon);
+
+    this.registerArtifact(group, epoch, steleGroup, [1.7, 1.8, 1.2]);
   }
 
   private buildMughalChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const stoneMat = this.createPlasterMaterial(epoch.palette.stone, 0.86);
+    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.85);
     const plasterMat = this.createPlasterMaterial(epoch.palette.plaster, 0.9);
-    const terracottaMat = this.createPlasterMaterial(epoch.palette.accent, 0.8);
+    const terracottaMat = this.createStoneMaterial(epoch.palette.accent, 0.8);
 
-    const archShape = new THREE.Shape();
-    archShape.moveTo(-3.8, 0);
-    archShape.lineTo(3.8, 0);
-    archShape.lineTo(3.8, 5.2);
-    archShape.lineTo(-3.8, 5.2);
-    archShape.closePath();
-
-    const cutout = new THREE.Path();
-    cutout.moveTo(-2.5, 0);
-    cutout.lineTo(-2.5, 2.9);
-    cutout.quadraticCurveTo(-2.2, 4.1, 0, 4.55);
-    cutout.quadraticCurveTo(2.2, 4.1, 2.5, 2.9);
-    cutout.lineTo(2.5, 0);
-    cutout.closePath();
-    archShape.holes.push(cutout);
-
-    const archGeo = this.track(
-      new THREE.ExtrudeGeometry(archShape, {
-        depth: 0.48,
-        bevelEnabled: true,
-        bevelSize: 0.02,
-        bevelThickness: 0.02,
-        bevelSegments: 2,
-      })
-    );
-
-    for (const zPos of [2.6, -1.1, -4.8]) {
-      const archWall = new THREE.Mesh(archGeo, stoneMat);
-      archWall.position.set(0, 0, zPos - 0.24);
-      archWall.castShadow = true;
-      archWall.receiveShadow = true;
-      group.add(archWall);
+    const mehrabGeo = this.createArchGeometry(3.45, 5.1, 2.35, 2.8, 4.45, 0.45, true);
+    for (const zPos of [1.8, -4.4]) {
+      const mehrab = new THREE.Mesh(mehrabGeo, stoneMat);
+      mehrab.position.set(0, 0, zPos);
+      mehrab.castShadow = true;
+      mehrab.receiveShadow = true;
+      group.add(mehrab);
     }
 
-    const pishtaqBack = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(7.2, 4.6, 0.45)),
-      plasterMat
-    );
-    pishtaqBack.position.set(0, 2.3, -5.85);
-    pishtaqBack.receiveShadow = true;
-    group.add(pishtaqBack);
-
-    const medallion = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 8)),
-      terracottaMat
-    );
-    medallion.rotation.x = Math.PI / 2;
-    medallion.position.set(0, 3.05, -5.6);
-    medallion.castShadow = true;
-    group.add(medallion);
-
-    const barGeoV = this.track(new THREE.BoxGeometry(0.06, 3.2, 0.08));
-    const barGeoH = this.track(new THREE.BoxGeometry(0.08, 0.06, 3.6));
-    for (const side of [-4.15, 4.15]) {
+    const barGeoV = this.track(new THREE.BoxGeometry(0.055, 3.2, 0.08));
+    const barGeoH = this.track(new THREE.BoxGeometry(0.08, 0.055, 3.6));
+    for (const side of [-4.05, 4.05]) {
       const jaaliGroup = new THREE.Group();
       jaaliGroup.position.set(side, 1.85, -1.1);
       for (let i = -3; i <= 3; i++) {
@@ -932,10 +852,10 @@ export class Chambers {
     }
 
     const plinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.3, 0.85, 1.3)),
+      this.track(new THREE.BoxGeometry(1.3, 0.88, 1.3)),
       plasterMat
     );
-    plinth.position.set(0, 0.425, -1.1);
+    plinth.position.set(0, 0.44, -1.1);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     group.add(plinth);
@@ -950,7 +870,7 @@ export class Chambers {
     );
 
     const mater = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(0.72, 0.72, 0.08, 40)),
+      this.track(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 40)),
       brassMat
     );
     mater.rotation.x = Math.PI / 2;
@@ -960,21 +880,20 @@ export class Chambers {
     for (let i = 0; i < 8; i++) {
       const angle = (i / 8) * Math.PI * 2;
       const inlay = new THREE.Mesh(
-        this.track(new THREE.CylinderGeometry(0.048, 0.048, 0.02, 8)),
+        this.track(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 8)),
         i % 2 === 0 ? terracottaMat : stoneMat
       );
       inlay.rotation.x = Math.PI / 2;
-      inlay.position.set(Math.cos(angle) * 0.52, Math.sin(angle) * 0.52, 0.045);
+      inlay.position.set(Math.cos(angle) * 0.49, Math.sin(angle) * 0.49, 0.045);
       astrolabeGroup.add(inlay);
     }
 
     const reteGroup = new THREE.Group();
-    reteGroup.position.z = 0.06;
-
+    reteGroup.position.z = 0.055;
     const reteShape = new THREE.Shape();
-    reteShape.absarc(0, 0.1, 0.4, 0, Math.PI * 2, false);
+    reteShape.absarc(0, 0.09, 0.38, 0, Math.PI * 2, false);
     const reteHole = new THREE.Path();
-    reteHole.absarc(0, 0.1, 0.33, 0, Math.PI * 2, true);
+    reteHole.absarc(0, 0.09, 0.31, 0, Math.PI * 2, true);
     reteShape.holes.push(reteHole);
     const reteRing = new THREE.Mesh(
       this.track(
@@ -987,96 +906,20 @@ export class Chambers {
       brassMat
     );
     const crossBar = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.12, 0.032, 0.024)),
+      this.track(new THREE.BoxGeometry(1.06, 0.03, 0.022)),
       brassMat
     );
     reteGroup.add(reteRing, crossBar);
     astrolabeGroup.add(reteGroup);
     this.dynamic.astrolabeRete = reteGroup;
 
-    const kursi = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.24, 0.18, 0.06)),
-      brassMat
-    );
-    kursi.position.set(0, 0.78, 0);
-    astrolabeGroup.add(kursi);
-
     this.registerArtifact(group, epoch, astrolabeGroup, [1.7, 1.8, 1.2]);
-
-    this.humanPresence.addFigures(
-      group,
-      [
-        {
-          pose: 'courtierArchitect',
-          position: [-2.2, 0, 1.1],
-          rotationY: 0.36,
-          scale: 1.0,
-          tint: 0x7a6f62,
-        },
-        {
-          pose: 'courtierArchitect',
-          position: [2.35, 0, -2.45],
-          rotationY: -0.5,
-          scale: 0.95,
-          tint: 0x8c7e6e,
-        },
-      ]
-    );
   }
 
   private buildSwarajChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const plasterMat = this.createPlasterMaterial(epoch.palette.plaster, 0.88);
-    const stoneMat = this.createPlasterMaterial(epoch.palette.stone, 0.86);
+    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.86);
 
-    const colGeo = this.track(new THREE.CylinderGeometry(0.3, 0.34, 4.8, 24));
-    const plinthGeo = this.track(new THREE.BoxGeometry(0.92, 0.32, 0.92));
-
-    for (let i = 0; i < 4; i++) {
-      const zPos = 3.2 - i * 2.8;
-      for (const side of [-3.9, 3.9]) {
-        const colBase = new THREE.Mesh(plinthGeo, stoneMat);
-        colBase.position.set(side, 0.16, zPos);
-        colBase.castShadow = true;
-        colBase.receiveShadow = true;
-
-        const col = new THREE.Mesh(colGeo, plasterMat);
-        col.position.set(side, 2.72, zPos);
-        col.castShadow = true;
-        col.receiveShadow = true;
-
-        const colCap = new THREE.Mesh(plinthGeo, stoneMat);
-        colCap.position.set(side, 5.2, zPos);
-        colCap.castShadow = true;
-
-        group.add(colBase, col, colCap);
-      }
-    }
-
-    const balustrade = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(8.8, 1.1, 0.48)),
-      stoneMat
-    );
-    balustrade.position.set(0, 0.55, -5.6);
-    balustrade.castShadow = true;
-    balustrade.receiveShadow = true;
-    group.add(balustrade);
-
-    const balusterGeo = this.track(new THREE.CylinderGeometry(0.09, 0.11, 1.15, 12));
-    for (let bx = -3.6; bx <= 3.6; bx += 0.9) {
-      const baluster = new THREE.Mesh(balusterGeo, plasterMat);
-      baluster.position.set(bx, 1.65, -5.6);
-      baluster.castShadow = true;
-      group.add(baluster);
-    }
-    const handrail = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(8.8, 0.18, 0.56)),
-      stoneMat
-    );
-    handrail.position.set(0, 2.28, -5.6);
-    handrail.castShadow = true;
-    group.add(handrail);
-
-    const bannerGeo = this.track(new THREE.PlaneGeometry(1.02, 3.5, 12, 24));
+    const bannerGeo = this.track(new THREE.PlaneGeometry(1.12, 3.6, 12, 24));
     for (let i = 0; i < 4; i++) {
       const khadiShaderMat = this.track(
         new THREE.ShaderMaterial({
@@ -1098,146 +941,42 @@ export class Chambers {
       this.dynamic.khadiMaterials.push(khadiShaderMat);
 
       const banner = new THREE.Mesh(bannerGeo, khadiShaderMat);
-      const side = i % 2 === 0 ? -2.65 : 2.65;
-      const zPos = i < 2 ? 1.5 : -2.6;
-      banner.position.set(side, 2.6, zPos);
-      banner.rotation.y = side < 0 ? 0.32 : -0.32;
+      const side = i % 2 === 0 ? -2.75 : 2.75;
+      const zPos = i < 2 ? 1.4 : -2.5;
+      banner.position.set(side, 2.7, zPos);
+      banner.rotation.y = side < 0 ? 0.28 : -0.28;
       group.add(banner);
     }
 
     const museumPlinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(2.1, 0.72, 0.9)),
+      this.track(new THREE.BoxGeometry(1.5, 0.88, 1.1)),
       stoneMat
     );
-    museumPlinth.position.set(0, 0.36, -1.0);
+    museumPlinth.position.set(0, 0.44, -1.0);
     museumPlinth.castShadow = true;
     museumPlinth.receiveShadow = true;
     group.add(museumPlinth);
 
-    const charkhaGroup = new THREE.Group();
-    const teakMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x6f472b,
-        roughness: 0.62,
-        metalness: 0.08,
-        bumpMap: this.plasterBump,
-        bumpScale: 0.012,
-      })
-    );
-    const ironMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x3b3834,
-        roughness: 0.4,
-        metalness: 0.78,
-      })
-    );
-    const cottonMat = this.createPlasterMaterial(0xf5f1e8, 0.95);
+    const plaqueGroup = new THREE.Group();
+    const teakMat = this.createStoneMaterial(0x6f472b, 0.72);
+    const linenMat = this.createPlasterMaterial(0xf2ece0, 0.92);
 
-    const base = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.75, 0.11, 0.52)),
+    const backing = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(1.18, 0.98, 0.14)),
       teakMat
     );
-    base.position.y = -0.52;
-    base.castShadow = true;
-    charkhaGroup.add(base);
+    backing.castShadow = true;
+    backing.receiveShadow = true;
+    plaqueGroup.add(backing);
 
-    for (const zOff of [-0.17, 0.17]) {
-      const post = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(0.09, 0.82, 0.07)),
-        teakMat
-      );
-      post.position.set(0.42, -0.09, zOff);
-      post.castShadow = true;
-      charkhaGroup.add(post);
-    }
-
-    const wheelGroup = new THREE.Group();
-    wheelGroup.position.set(0.42, 0.26, 0);
-
-    const rimShape = new THREE.Shape();
-    rimShape.absarc(0, 0, 0.54, 0, Math.PI * 2, false);
-    const rimHole = new THREE.Path();
-    rimHole.absarc(0, 0, 0.46, 0, Math.PI * 2, true);
-    rimShape.holes.push(rimHole);
-
-    const rimGeo = this.track(
-      new THREE.ExtrudeGeometry(rimShape, {
-        depth: 0.06,
-        bevelEnabled: true,
-        bevelSize: 0.01,
-        bevelThickness: 0.01,
-        bevelSegments: 2,
-        curveSegments: 36,
-      })
+    const insert = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(0.92, 0.72, 0.04)),
+      linenMat
     );
-    rimGeo.center();
-    const rim = new THREE.Mesh(rimGeo, teakMat);
-    rim.castShadow = true;
-    wheelGroup.add(rim);
+    insert.position.z = 0.08;
+    plaqueGroup.add(insert);
 
-    const spokeGeo = this.track(new THREE.BoxGeometry(0.028, 0.96, 0.022));
-    for (let s = 0; s < 6; s++) {
-      const spoke = new THREE.Mesh(spokeGeo, teakMat);
-      spoke.rotation.z = (s / 6) * Math.PI;
-      spoke.castShadow = true;
-      wheelGroup.add(spoke);
-    }
-    charkhaGroup.add(wheelGroup);
-    this.dynamic.charkhaWheel = wheelGroup;
-
-    const spindle = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(0.022, 0.055, 0.68, 12)),
-      ironMat
-    );
-    spindle.rotation.z = Math.PI / 2;
-    spindle.position.set(-0.52, -0.15, 0);
-    spindle.castShadow = true;
-    charkhaGroup.add(spindle);
-    this.dynamic.charkhaSpindle = spindle;
-
-    const cord = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.02, 0.012, 0.012)),
-      cottonMat
-    );
-    cord.position.set(-0.05, 0.06, 0);
-    cord.rotation.z = 0.36;
-    charkhaGroup.add(cord);
-
-    this.registerArtifact(group, epoch, charkhaGroup, [2.0, 1.6, 1.1]);
-
-    this.humanPresence.addFigures(
-      group,
-      [
-        {
-          pose: 'marchingFigure',
-          position: [-2.65, 0, 2.15],
-          rotationY: 0.16,
-          scale: 0.96,
-          tint: 0x7a6a5b,
-        },
-        {
-          pose: 'marchingFigure',
-          position: [-2.25, 0, 0.65],
-          rotationY: 0.14,
-          scale: 0.98,
-          tint: 0x9b644e,
-        },
-        {
-          pose: 'marchingFigure',
-          position: [-1.95, 0, -0.85],
-          rotationY: 0.15,
-          scale: 0.95,
-          tint: 0x746557,
-        },
-        {
-          pose: 'marchingFigure',
-          position: [-2.35, 0, -2.35],
-          rotationY: 0.12,
-          scale: 0.94,
-          tint: 0x877766,
-        },
-      ]
-    );
+    this.registerArtifact(group, epoch, plaqueGroup, [1.7, 1.6, 1.1]);
   }
 
   private buildCosmosChamber(group: THREE.Group, epoch: EpochSpec): void {
@@ -1247,7 +986,7 @@ export class Chambers {
         fragmentShader: SHADERS.blueprintFrag,
         uniforms: {
           uTime: { value: 0 },
-          uTransition: { value: 0.16 },
+          uTransition: { value: 0.35 },
           uPaperColor: { value: new THREE.Color(0xf5f1e8) },
           uConcreteColor: { value: new THREE.Color(epoch.palette.stone) },
           uInkColor: { value: new THREE.Color(0x161513) },
@@ -1259,123 +998,60 @@ export class Chambers {
     );
     this.dynamic.blueprintMaterial = concreteMat;
 
-    const plasterMat = this.createPlasterMaterial(epoch.palette.plaster, 0.88);
-    const aluminumMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xc8c4bb,
-        roughness: 0.36,
-        metalness: 0.62,
-        flatShading: true,
-      })
-    );
-    const terracottaMat = this.createPlasterMaterial(epoch.palette.accent, 0.78);
+    const stoneMat = this.createStoneMaterial(epoch.palette.stone, 0.88);
+    const terracottaMat = this.createStoneMaterial(epoch.palette.accent, 0.8);
 
-    const monolithSpecs = [
-      { x: -4.4, y: 2.9, z: 2.1, w: 1.4, h: 5.8, d: 2.1 },
-      { x: 4.4, y: 3.2, z: 0.5, w: 1.6, h: 6.4, d: 2.2 },
-      { x: -4.7, y: 3.5, z: -2.8, w: 1.6, h: 7.0, d: 1.9 },
-      { x: 4.7, y: 2.8, z: -3.4, w: 1.4, h: 5.6, d: 2.1 },
-    ];
-
-    for (const m of monolithSpecs) {
-      const slab = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(m.w, m.h, m.d)),
-        concreteMat
-      );
-      slab.position.set(m.x, m.y, m.z);
-      slab.castShadow = true;
-      slab.receiveShadow = true;
-      group.add(slab);
-    }
-
-    for (let l = 0; l < 5; l++) {
+    for (let l = 0; l < 6; l++) {
       const louver = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(10.6, 0.42, 0.32)),
+        this.track(new THREE.BoxGeometry(9.6, 0.38, 0.28)),
         concreteMat
       );
-      louver.position.set(0, 5.8, 1.8 - l * 1.45);
+      louver.position.set(0, 5.5, 2.2 - l * 1.4);
       louver.rotation.x = 0.28;
       louver.castShadow = true;
       group.add(louver);
     }
 
-    const screenFrame = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(9.6, 4.6, 0.42)),
-      plasterMat
-    );
-    screenFrame.position.set(0, 2.3, -5.85);
-    screenFrame.receiveShadow = true;
-    group.add(screenFrame);
-
-    const finGeo = this.track(new THREE.BoxGeometry(0.24, 4.6, 0.95));
-    for (let fx = -3.8; fx <= 3.8; fx += 1.52) {
-      const fin = new THREE.Mesh(finGeo, concreteMat);
-      fin.position.set(fx, 2.3, -5.35);
-      fin.castShadow = true;
-      fin.receiveShadow = true;
-      group.add(fin);
-    }
+    const portalArchGeo = this.createArchGeometry(3.45, 5.2, 2.35, 3.6, 3.6, 0.6, false);
+    const concretePortal = new THREE.Mesh(portalArchGeo, concreteMat);
+    concretePortal.position.set(0, 0, -4.4);
+    concretePortal.castShadow = true;
+    concretePortal.receiveShadow = true;
+    group.add(concretePortal);
 
     const plinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(1.4, 0.96, 1.4)),
-      plasterMat
+      this.track(new THREE.BoxGeometry(1.4, 0.94, 1.2)),
+      stoneMat
     );
-    plinth.position.set(0, 0.48, -1.2);
+    plinth.position.set(0, 0.47, -1.2);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     group.add(plinth);
 
-    const satRoot = new THREE.Group();
-    const satBus = new THREE.Group();
+    const plaqueGroup = new THREE.Group();
+    const aluminumMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xc9c5bc,
+        roughness: 0.38,
+        metalness: 0.65,
+      })
+    );
 
-    const body = new THREE.Mesh(
-      this.track(new THREE.IcosahedronGeometry(0.64, 1)),
+    const tablet = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(1.12, 1.12, 0.14)),
       aluminumMat
     );
-    body.castShadow = true;
-    satBus.add(body);
+    tablet.castShadow = true;
+    tablet.receiveShadow = true;
+    plaqueGroup.add(tablet);
 
-    const collar = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(0.67, 0.67, 0.14, 12)),
+    const horizonStrip = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(0.96, 0.08, 0.04)),
       terracottaMat
     );
-    collar.castShadow = true;
-    satBus.add(collar);
+    horizonStrip.position.z = 0.08;
+    plaqueGroup.add(horizonStrip);
 
-    const rodGeo = this.track(new THREE.BoxGeometry(0.018, 0.85, 0.018));
-    for (let i = 0; i < 4; i++) {
-      const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const rod = new THREE.Mesh(rodGeo, terracottaMat);
-      rod.position.set(Math.cos(angle) * 0.48, 0.62, Math.sin(angle) * 0.48);
-      rod.rotation.z = -Math.cos(angle) * 0.52;
-      rod.rotation.x = Math.sin(angle) * 0.52;
-      rod.castShadow = true;
-      satBus.add(rod);
-    }
-
-    satRoot.add(satBus);
-    this.dynamic.aryabhataBus = satBus;
-
-    this.registerArtifact(group, epoch, satRoot, [1.8, 1.8, 1.8]);
-
-    this.humanPresence.addFigures(
-      group,
-      [
-        {
-          pose: 'modernObserver',
-          position: [-2.25, 0, 1.35],
-          rotationY: 0.32,
-          scale: 1.0,
-          tint: 0x6b6862,
-        },
-        {
-          pose: 'modernObserver',
-          position: [2.3, 0, -2.7],
-          rotationY: -0.48,
-          scale: 0.96,
-          tint: 0x7b7872,
-        },
-      ]
-    );
+    this.registerArtifact(group, epoch, plaqueGroup, [1.7, 1.7, 1.2]);
   }
 }
