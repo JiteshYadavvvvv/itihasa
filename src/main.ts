@@ -260,6 +260,7 @@ function bootstrap(): void {
   }
 
   if (engine) {
+    let signaledReady = false;
     engine.onFrame((delta, elapsed) => {
       if (preloader && !preloader.entered && splineCamera) {
         const idleBreath = Math.sin(elapsed * 0.28) * 0.005 + 0.005;
@@ -275,9 +276,15 @@ function bootstrap(): void {
         audio?.update(engine.camera, velocity);
       }
       debugGui?.update(progress);
+      if (!signaledReady) {
+        signaledReady = true;
+        preloader?.markReady();
+      }
     });
 
     engine.start();
+  } else {
+    preloader.markReady();
   }
 
   window.addEventListener(

@@ -224,7 +224,7 @@ html.lenis body {
   opacity: 0.72;
 }
 
-/* Monet 100-Inspired Full-Bleed Opening */
+/* Monet 100-Inspired Cascading Numeral Preloader & Opening */
 .preloader-gate {
   position: fixed;
   inset: 0;
@@ -234,12 +234,9 @@ html.lenis body {
   display: grid;
   grid-template-rows: 1fr auto;
   padding: clamp(1.75rem, 4vw, 3rem) var(--gutter);
-  transition: opacity 720ms var(--ease-architectural),
-    visibility 720ms var(--ease-architectural);
 }
 
 .preloader-gate.is-dismissed {
-  opacity: 0;
   visibility: hidden;
   pointer-events: none !important;
 }
@@ -249,22 +246,82 @@ html.lenis body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  opacity: 0.88;
   background: radial-gradient(
-    ellipse 70% 62% at 50% 48%,
-    rgba(38, 30, 20, 0.24) 0%,
-    rgba(34, 26, 18, 0.12) 55%,
-    rgba(28, 22, 16, 0.28) 100%
+    ellipse 76% 68% at 50% 48%,
+    rgba(18, 14, 10, 0.72) 0%,
+    rgba(16, 12, 9, 0.78) 58%,
+    rgba(12, 9, 7, 0.9) 100%
   );
 }
 
+.preloader-digits-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.preloader-digits-cluster {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  user-select: none;
+}
+
+.preloader-digit {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 0.82;
+  color: #E6D3B1;
+  text-shadow: 0 8px 42px rgba(10, 8, 5, 0.55);
+}
+
+.preloader-digit-hundreds {
+  font-size: clamp(7.5rem, 23vw, 19rem);
+  transform: translateY(-0.1em);
+  margin-right: -0.05em;
+  opacity: 0.96;
+}
+
+.preloader-digit-tens {
+  font-size: clamp(6.75rem, 20vw, 16.5rem);
+  transform: translateY(0.06em);
+  margin-right: -0.04em;
+  opacity: 0.88;
+}
+
+.preloader-digit-ones {
+  font-size: clamp(6rem, 17.5vw, 14.25rem);
+  transform: translateY(-0.04em);
+  opacity: 0.8;
+}
+
 .preloader-center {
+  grid-row: 1;
   position: relative;
-  z-index: 1;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.preloader-gate.is-hero-revealed .preloader-enter-circle,
+.preloader-gate.is-hero-revealed .eq-toggle-light {
+  pointer-events: auto;
+}
+
+.preloader-gate:not(.is-hero-revealed) .preloader-enter-circle,
+.preloader-gate:not(.is-hero-revealed) .eq-toggle-light {
   pointer-events: none;
 }
 
@@ -307,7 +364,6 @@ html.lenis body {
 
 .preloader-enter-circle {
   cursor: pointer;
-  pointer-events: auto;
   width: 6.75rem;
   height: 6.75rem;
   border-radius: 999px;
@@ -341,37 +397,39 @@ html.lenis body {
   outline: none;
 }
 
-.preloader-counter-row {
+.preloader-bottom-bar {
+  grid-row: 2;
   position: relative;
-  z-index: 1;
+  z-index: 3;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  justify-content: space-between;
+  gap: var(--space-6);
   pointer-events: none;
 }
 
-.preloader-counter {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  color: rgba(250, 246, 236, 0.88);
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 10px rgba(24, 18, 12, 0.45);
-}
-
 .preloader-progress-track {
-  flex: 1;
+  flex: 1 1 14rem;
   height: 1px;
-  background: rgba(250, 246, 236, 0.25);
+  background: rgba(230, 211, 177, 0.22);
   overflow: hidden;
 }
 
 .preloader-progress-fill {
   width: 100%;
   height: 100%;
-  background: rgba(250, 246, 236, 0.88);
+  background: #E6D3B1;
   transform-origin: left center;
   transform: scaleX(0);
+}
+
+.preloader-caption {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  color: rgba(230, 211, 177, 0.78);
+  text-align: right;
 }
 
 /* Box-Free Gallery HUD */
