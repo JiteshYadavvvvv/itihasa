@@ -485,16 +485,22 @@ html.lenis body {
   pointer-events: auto;
   background: transparent;
   border: none;
+  border-bottom: 1px solid transparent;
   padding: 0.2rem 0;
   font-family: var(--font-mono);
   font-size: 0.68rem;
   letter-spacing: 0.16em;
-  color: rgba(250, 246, 236, 0.78);
-  transition: color var(--duration-fast) ease;
+  color: rgba(250, 246, 236, 0.72);
+  transition: color var(--duration-fast) ease, border-color var(--duration-fast) ease;
 }
 
-.hud-nav-link:hover {
+.hud-nav-link:hover,
+.hud-nav-link.is-active {
   color: #E6C792;
+}
+
+.hud-nav-link.is-active {
+  border-bottom-color: rgba(230, 199, 146, 0.55);
 }
 
 .hud-wordmark {
@@ -676,9 +682,110 @@ html.lenis body {
 
 .ui-overlay.in-prologue .hud-footer,
 .ui-overlay.in-prologue .timeline-rail,
-.ui-overlay.in-prologue .scroll-cue {
-  opacity: 0;
+.ui-overlay.in-prologue .scroll-cue,
+.ui-overlay.in-sacred-waters .hud-footer,
+.ui-overlay.in-sacred-waters .timeline-rail,
+.ui-overlay.in-sacred-waters .scroll-cue,
+.ui-overlay.in-sacred-waters .scroll-container,
+.ui-overlay.in-sacred-waters .prologue-overlay,
+.ui-overlay.in-sacred-waters .monumental-stage,
+.ui-overlay.in-sacred-waters .hud-progress-track {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Act II: Sacred Waters Floating Poetry Overlay */
+.sacred-waters-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 720ms var(--ease-architectural);
+}
+
+.sacred-waters-overlay[hidden] {
+  display: none;
+}
+
+.sacred-waters-overlay.is-active {
+  opacity: 1;
+}
+
+.waters-poem-box {
+  position: fixed;
+  left: var(--gutter);
+  bottom: clamp(3rem, 8vh, 5.5rem);
+  max-width: 30rem;
+  pointer-events: none;
+}
+
+.waters-poem-tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.22em;
+  color: #E6C792;
+  margin-bottom: var(--space-3);
+}
+
+.waters-poem-line {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.3rem, 2.2vw, 1.85rem);
+  line-height: 1.32;
+  color: #FAF6EC;
+  text-shadow: 0 2px 22px rgba(10, 11, 18, 0.72);
+}
+
+.waters-next-btn {
+  cursor: pointer;
+  pointer-events: auto;
+  margin-top: var(--space-4);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(230, 199, 146, 0.35);
+  padding: 0.2rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  color: rgba(250, 246, 236, 0.72);
+  transition: color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+.waters-next-btn:hover {
+  color: #E6C792;
+  border-bottom-color: #E6C792;
+}
+
+.waters-ripple-cue {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+  transition: opacity 520ms var(--ease-architectural);
+}
+
+.waters-ripple-cue.is-hidden {
+  opacity: 0;
+}
+
+.waters-ripple-label {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(250, 246, 236, 0.7);
+}
+
+.waters-ripple-line {
+  width: 1px;
+  height: 1.2rem;
+  background: linear-gradient(to bottom, #E6C792, transparent);
 }
 
 .hud-era-readout {
@@ -1129,3 +1236,5 @@ html[data-reduced-motion='true'] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
 }
+
+

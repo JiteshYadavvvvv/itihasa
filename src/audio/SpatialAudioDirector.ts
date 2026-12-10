@@ -44,6 +44,12 @@ export class SpatialAudioDirector {
   private noiseBuffer: AudioBuffer | null = null;
 
   private readonly chambers = new Map<EpochId, ChamberAudioRig>();
+  private sanctuaryGain: GainNode | null = null;
+  private readonly sanctuaryNodes: AudioNode[] = [];
+  private readonly sanctuaryTimers: number[] = [];
+  private audioMode: 'gallery' | 'sacred-waters' = 'gallery';
+  private lastRippleChimeTime = 0;
+
   private readonly gestureListenersAttached: boolean;
   private readonly handleUnlockGestureBound: () => void;
 
@@ -114,6 +120,7 @@ export class SpatialAudioDirector {
         this.setupMasterGraph(this.ctx);
         this.noiseBuffer = this.createNoiseBuffer(this.ctx, 3);
         this.buildAllChambers(this.ctx);
+        this.buildSanctuarySoundscape(this.ctx);
         void this.loadOptionalStems();
       }
 
@@ -161,6 +168,68 @@ export class SpatialAudioDirector {
     this.setMuted(!this.isMuted);
   }
 
+  public setMode(mode: 'gallery' | 'sacred-waters'): void {
+    this.audioMode = mode;
+    if (!this.ctx || !this.sanctuaryGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const isSanctuary = mode === 'sacred-waters';
+    this.sanctuaryGain.gain.setTargetAtTime(isSanctuary ? 1 : 0, now, 0.35);
+    if (isSanctuary) {
+      for (const rig of this.chambers.values()) {
+        rig.crossfadeGain.gain.setTargetAtTime(0, now, 0.25);
+      }
+    }
+  }
+
+  public triggerWaterRippleChime(worldPosition: THREE.Vector3): void {
+    if (!this.ctx || !this.masterGain || this.currentState !== 'unlocked') {
+      return;
+    }
+    const nowMs = performance.now();
+    if (nowMs - this.lastRippleChimeTime < 420) {
+      return;
+    }
+    this.lastRippleChimeTime = nowMs;
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const panner = ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = 4;
+    panner.maxDistance = 45;
+    panner.positionX.setValueAtTime(worldPosition.x, now);
+    panner.positionY.setValueAtTime(worldPosition.y, now);
+    panner.positionZ.setValueAtTime(worldPosition.z, now);
+
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const index = Math.abs(Math.floor((worldPosition.x + worldPosition.z) * 1.7)) % pentatonic.length;
+    const freq = pentatonic[index] ?? 523.25;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.008, now + 0.15);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
+
+    osc.connect(gain);
+    gain.connect(panner);
+    panner.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 1.75);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+      panner.disconnect();
+    };
+  }
+
   public update(camera: THREE.Camera, scrollVelocity: number): void {
     if (!this.ctx || this.currentState !== 'unlocked') {
       return;
@@ -168,6 +237,10 @@ export class SpatialAudioDirector {
 
     const now = this.ctx.currentTime;
     this.syncListenerPose(camera, now);
+
+    if (this.audioMode === 'sacred-waters') {
+      return;
+    }
 
     const camZ = camera.position.z;
     for (const rig of this.chambers.values()) {
@@ -292,6 +365,22 @@ export class SpatialAudioDirector {
     }
     this.chambers.clear();
 
+    for (const timer of this.sanctuaryTimers) {
+      window.clearInterval(timer);
+    }
+    this.sanctuaryTimers.length = 0;
+    for (const node of this.sanctuaryNodes) {
+      if ('stop' in node && typeof (node as AudioScheduledSourceNode).stop === 'function') {
+        try {
+          (node as AudioScheduledSourceNode).stop();
+        } catch {
+
+        }
+      }
+      node.disconnect();
+    }
+    this.sanctuaryNodes.length = 0;
+
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
@@ -370,6 +459,94 @@ export class SpatialAudioDirector {
         this.listenerUp.z
       );
     }
+  }
+
+  private buildSanctuarySoundscape(ctx: AudioContext): void {
+    if (!this.masterGain) {
+      return;
+    }
+    const sanctuaryGain = ctx.createGain();
+    sanctuaryGain.gain.value = this.audioMode === 'sacred-waters' ? 1 : 0;
+    sanctuaryGain.connect(this.masterGain);
+    this.sanctuaryGain = sanctuaryGain;
+    this.sanctuaryNodes.push(sanctuaryGain);
+
+    const droneNotes = [65.41, 98.0, 130.81];
+    droneNotes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 1 ? 'triangle' : 'sine';
+      osc.frequency.value = freq;
+      osc.detune.value = (idx - 1) * 2.5;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 620;
+
+      const g = ctx.createGain();
+      g.gain.value = 0.085;
+
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(sanctuaryGain);
+      osc.start();
+      this.sanctuaryNodes.push(osc, filter, g);
+    });
+
+    if (this.noiseBuffer) {
+      const waterSrc = ctx.createBufferSource();
+      waterSrc.buffer = this.noiseBuffer;
+      waterSrc.loop = true;
+
+      const waterFilter = ctx.createBiquadFilter();
+      waterFilter.type = 'bandpass';
+      waterFilter.frequency.value = 340;
+      waterFilter.Q.value = 1.8;
+
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.14;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = 140;
+      lfo.connect(lfoGain);
+      lfoGain.connect(waterFilter.frequency);
+
+      const waterGain = ctx.createGain();
+      waterGain.gain.value = 0.28;
+
+      waterSrc.connect(waterFilter);
+      waterFilter.connect(waterGain);
+      waterGain.connect(sanctuaryGain);
+      waterSrc.start();
+      lfo.start();
+      this.sanctuaryNodes.push(waterSrc, waterFilter, lfo, lfoGain, waterGain);
+    }
+
+    const chimeFreqs = [523.25, 659.25, 783.99, 587.33];
+    let step = 0;
+    const timer = window.setInterval(() => {
+      if (!this.ctx || this.audioMode !== 'sacred-waters' || this.currentState !== 'unlocked') {
+        return;
+      }
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = chimeFreqs[step % chimeFreqs.length] ?? 523.25;
+      step += 1;
+
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.048, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+
+      osc.connect(g);
+      g.connect(sanctuaryGain);
+      osc.start(t);
+      osc.stop(t + 2.7);
+      osc.onended = () => {
+        osc.disconnect();
+        g.disconnect();
+      };
+    }, 3600);
+    this.sanctuaryTimers.push(timer);
   }
 
   private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {

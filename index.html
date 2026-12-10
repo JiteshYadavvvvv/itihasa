@@ -100,10 +100,10 @@
       <div id="ui-overlay" class="ui-overlay in-prologue">
         <header class="hud-header">
           <nav class="hud-nav-left" aria-label="Gallery Sections">
-            <button id="nav-gallery" class="hud-nav-link" type="button" data-cursor="SCROLL">
+            <button id="nav-gallery" class="hud-nav-link is-active" type="button" data-cursor="OPEN">
               Gallery
             </button>
-            <button id="nav-waters" class="hud-nav-link" type="button" data-cursor="SCROLL">
+            <button id="nav-waters" class="hud-nav-link" type="button" data-cursor="OPEN">
               Sacred Waters
             </button>
           </nav>
@@ -123,6 +123,32 @@
             <div id="hud-progress-fill" class="hud-progress-fill"></div>
           </div>
         </header>
+
+        <section
+          id="sacred-waters-overlay"
+          class="sacred-waters-overlay"
+          hidden
+          aria-label="Sacred Waters Sanctuary"
+        >
+          <div id="waters-poem-box" class="waters-poem-box" aria-live="polite">
+            <p id="waters-poem-tag" class="waters-poem-tag"></p>
+            <p id="waters-poem-line1" class="waters-poem-line"></p>
+            <p id="waters-poem-line2" class="waters-poem-line"></p>
+            <button
+              id="waters-next-verse"
+              class="waters-next-btn"
+              type="button"
+              data-cursor="OPEN"
+            >
+              Next verse →
+            </button>
+          </div>
+
+          <div id="waters-ripple-cue" class="waters-ripple-cue" aria-hidden="true">
+            <span class="waters-ripple-label">Move across the water</span>
+            <span class="waters-ripple-line"></span>
+          </div>
+        </section>
 
         <section id="prologue-overlay" class="prologue-overlay is-active" aria-label="Narrative Prologue">
           <div id="prologue-year" class="prologue-year">2600 BCE</div>

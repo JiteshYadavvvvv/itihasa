@@ -97,6 +97,10 @@ export class SplineCamera {
 
   private inspectionTarget: InspectionTarget | null = null;
   private takeoverWeight = 0;
+  private sanctuaryActive = false;
+  private sanctuaryBlend = 0;
+  private readonly sanctuaryPos = new THREE.Vector3(0, 3.65, 11.2);
+  private readonly sanctuaryLook = new THREE.Vector3(0, 0.45, -1.6);
   private isDisposed = false;
 
   private readonly handlePointerMoveBound: (event: PointerEvent) => void;
@@ -182,6 +186,19 @@ export class SplineCamera {
     this.inspectionTarget = null;
   }
 
+  public enterSanctuary(): void {
+    this.inspectionTarget = null;
+    this.sanctuaryActive = true;
+  }
+
+  public exitSanctuary(): void {
+    this.sanctuaryActive = false;
+  }
+
+  public get isInSanctuary(): boolean {
+    return this.sanctuaryActive;
+  }
+
   public update(delta: number): void {
     if (this.isDisposed) {
       return;
@@ -202,6 +219,9 @@ export class SplineCamera {
     const targetTakeover = this.inspectionTarget ? 1 : 0;
     this.takeoverWeight = THREE.MathUtils.lerp(this.takeoverWeight, targetTakeover, kAlpha);
 
+    const targetSanctuary = this.sanctuaryActive ? 1 : 0;
+    this.sanctuaryBlend = THREE.MathUtils.lerp(this.sanctuaryBlend, targetSanctuary, kAlpha);
+
     const u = THREE.MathUtils.clamp(this.smoothedProgress, 0, 1);
     this.positionCurve.getPointAt(u, this.splinePosScratch);
     this.lookAtCurve.getPointAt(u, this.splineLookScratch);
@@ -220,7 +240,17 @@ export class SplineCamera {
     this.splineLookScratch.addScaledVector(this.rightScratch, offsetX * 0.25);
     this.splineLookScratch.y += offsetY * 0.25;
 
-    if (this.inspectionTarget) {
+    if (this.sanctuaryBlend > 0.01) {
+      const sScale = this.reducedMotion ? 0 : 1;
+      const sx = this.sanctuaryPos.x + this.pointerSmoothed.x * 0.75 * sScale;
+      const sy = this.sanctuaryPos.y + this.pointerSmoothed.y * 0.35 * sScale;
+      this.desiredPosScratch.set(sx, sy, this.sanctuaryPos.z);
+      this.desiredLookScratch.set(
+        this.sanctuaryLook.x + this.pointerSmoothed.x * 0.25 * sScale,
+        this.sanctuaryLook.y + this.pointerSmoothed.y * 0.15 * sScale,
+        this.sanctuaryLook.z
+      );
+    } else if (this.inspectionTarget) {
       const inspectScale = this.reducedMotion ? 0 : 1;
       const inspectParallaxX = this.pointerSmoothed.x * 0.14 * inspectScale;
       const inspectParallaxY = this.pointerSmoothed.y * 0.08 * inspectScale;

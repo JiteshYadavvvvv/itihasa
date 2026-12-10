@@ -426,6 +426,9 @@ export class Chambers {
           uReflectionMatrix: { value: new THREE.Matrix4() },
           uReflectionMap: { value: null },
           uHasReflection: { value: 0 },
+          uRipples: {
+            value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -100, 0)),
+          },
           uDeepColor: { value: new THREE.Color(0x0d1213) },
           uCausticColor: { value: new THREE.Color(0xe6be7a) },
           uEdgeColor: { value: new THREE.Color(0x70563c) },

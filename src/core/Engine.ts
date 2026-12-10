@@ -97,6 +97,7 @@ export class Engine {
   private waterMesh: THREE.Mesh | null = null;
   private waterHeight = 0.04;
   private waterMaterial: THREE.ShaderMaterial | null = null;
+  private sanctuaryMode = false;
 
   private rafId: number | null = null;
   private isDisposed = false;
@@ -242,7 +243,30 @@ export class Engine {
     if (uHas) uHas.value = 1.0;
   }
 
+  public setSanctuaryMode(enabled: boolean): void {
+    this.sanctuaryMode = enabled;
+  }
+
   public setAtmosphere(progress: number, focusDistance = 8.5): void {
+    if (this.sanctuaryMode) {
+      this.sunLight.color.setHex(0xe29f6c);
+      this.sunLight.intensity = 1.25;
+      this.fillLight.color.setHex(0x3a405b);
+      this.fillLight.groundColor.setHex(0x1b171b);
+      this.fillLight.intensity = 0.78;
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.setHex(0x181924);
+        this.scene.fog.density = 0.016;
+      }
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.setHex(0x181924);
+      }
+      const uFocus = this.dofMaterial.uniforms['uFocusDist'];
+      if (uFocus && typeof uFocus.value === 'number') {
+        uFocus.value = THREE.MathUtils.lerp(uFocus.value, 11.5, 0.08);
+      }
+      return;
+    }
     const clamped = Math.min(Math.max(progress, 0), 1);
     const segments = ATMOSPHERE_STOPS.length - 1;
     const scaled = clamped * segments;
@@ -408,8 +432,13 @@ export class Engine {
     const delta = Math.min(rawDelta, 0.1);
     const elapsed = this.clock.elapsedTime;
 
-    this.sunLight.position.set(8, 13, this.camera.position.z + 6);
-    this.sunLight.target.position.set(0, 1, this.camera.position.z - 6);
+    if (this.sanctuaryMode) {
+      this.sunLight.position.set(6, 7.5, -10);
+      this.sunLight.target.position.set(0, 0.5, 0);
+    } else {
+      this.sunLight.position.set(8, 13, this.camera.position.z + 6);
+      this.sunLight.target.position.set(0, 1, this.camera.position.z - 6);
+    }
 
     this.updateFps(rawDelta);
 
