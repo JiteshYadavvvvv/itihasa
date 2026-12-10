@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#070709" />
+    <title>ITIHASA — Architectural &amp; Historical Monograph</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="itihasa-canvas" aria-hidden="true"></canvas>
+
+      <div id="ui-overlay" class="ui-overlay">
+        <header class="hud-header">
+          <div class="hud-brand">
+            <span class="hud-eyebrow">ARCHIVE // 001</span>
+            <h1 class="hud-title">ITIHASA</h1>
+          </div>
+          <div class="hud-telemetry" aria-live="polite">
+            <span class="telemetry-item">
+              <span class="telemetry-label">FPS</span>
+              <span id="fps-readout" class="telemetry-value">--</span>
+            </span>
+            <span class="telemetry-item">
+              <span class="telemetry-label">SCROLL</span>
+              <span id="scroll-readout" class="telemetry-value">0.00</span>
+            </span>
+          </div>
+        </header>
+
+        <main id="scroll-container" class="scroll-container">
+          <section class="chapter" data-chapter="01">
+            <div class="chapter-inner">
+              <p class="chapter-index">CHAPTER 01 // FOUNDATION</p>
+              <h2 class="chapter-heading">Obsidian &amp; Sandstone</h2>
+              <p class="chapter-copy">
+                Spatial engine initialized. Smooth scroll orchestration and post-processing pipeline active.
+              </p>
+            </div>
+          </section>
+          <section class="chapter" data-chapter="02">
+            <div class="chapter-inner">
+              <p class="chapter-index">CHAPTER 02 // GEOMETRY</p>
+              <h2 class="chapter-heading">Blueprint Meridians</h2>
+              <p class="chapter-copy">
+                Scroll progress drives synchronized camera trajectories and architectural strata.
+              </p>
+            </div>
+          </section>
+          <section class="chapter" data-chapter="03">
+            <div class="chapter-inner">
+              <p class="chapter-index">CHAPTER 03 // HORIZON</p>
+              <h2 class="chapter-heading">Antique Gold &amp; Light</h2>
+              <p class="chapter-copy">
+                Bloom and vignette passes frame the spatial monograph across high-DPI viewports.
+              </p>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+
