@@ -132,7 +132,12 @@ function bootstrap(): void {
 
   engine.onFrame((delta, elapsed) => {
     splineCamera.update(delta);
-    chambers.update(delta, elapsed, scrollManager.velocity);
+    chambers.update(
+      delta,
+      elapsed,
+      scrollManager.velocity,
+      engine.camera.position.z
+    );
   });
 
   engine.start();

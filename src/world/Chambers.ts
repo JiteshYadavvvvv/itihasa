@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { EPOCHS, type ArtifactSpec, type EpochId, type EpochSpec } from '../data/epochs';
+import { SHADERS } from '../shaders';
+import { VisualReelTexture } from './VisualReelTexture';
 
 export interface ArtifactHandle {
   epoch: EpochSpec;
@@ -11,15 +13,23 @@ export interface ArtifactHandle {
 }
 
 interface DynamicUpdaters {
+  waterMaterial: THREE.ShaderMaterial | null;
+  dustMaterial: THREE.ShaderMaterial | null;
+  reliefMaterials: THREE.ShaderMaterial[];
+  khadiMaterials: THREE.ShaderMaterial[];
+  blueprintMaterial: THREE.ShaderMaterial | null;
+  eraPortals: Array<{
+    material: THREE.ShaderMaterial;
+    zPosition: number;
+  }>;
+  visualReels: Array<{
+    reel: VisualReelTexture;
+    zPosition: number;
+  }>;
   armillaryRings: THREE.Mesh[];
   astrolabeRete: THREE.Group | null;
   charkhaWheel: THREE.Group | null;
   charkhaSpindle: THREE.Mesh | null;
-  khadiBanners: Array<{
-    mesh: THREE.Mesh;
-    basePositions: Float32Array;
-    phase: number;
-  }>;
   aryabhataBus: THREE.Group | null;
   aryabhataOrbitRings: THREE.Mesh[];
   pashupatiSeal: THREE.Group | null;
@@ -27,8 +37,8 @@ interface DynamicUpdaters {
 }
 
 /**
- * Builds and updates all 5 architectural epoch chambers and their raycastable
- * hero artifacts along the longitudinal spline corridor.
+ * Builds and updates all 5 architectural epoch chambers, custom GLSL shader surfaces,
+ * floating dust motes, era threshold portals, animated visual reels, and raycastable hero artifacts.
  */
 export class Chambers {
   public readonly root = new THREE.Group();
@@ -38,11 +48,17 @@ export class Chambers {
   private readonly raycaster = new THREE.Raycaster();
 
   private readonly dynamic: DynamicUpdaters = {
+    waterMaterial: null,
+    dustMaterial: null,
+    reliefMaterials: [],
+    khadiMaterials: [],
+    blueprintMaterial: null,
+    eraPortals: [],
+    visualReels: [],
     armillaryRings: [],
     astrolabeRete: null,
     charkhaWheel: null,
     charkhaSpindle: null,
-    khadiBanners: [],
     aryabhataBus: null,
     aryabhataOrbitRings: [],
     pashupatiSeal: null,
@@ -53,8 +69,10 @@ export class Chambers {
   private activeId: string | null = null;
   private charkhaAngularVelocity = 0.25;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, maxDpr = 2) {
     this.buildCorridorSpine();
+    this.buildDustMotes(maxDpr);
+    this.buildEraPortals();
 
     for (const epoch of EPOCHS) {
       this.buildEpochChamber(epoch);
@@ -96,21 +114,93 @@ export class Chambers {
     this.activeId = artifactId;
   }
 
-  public update(delta: number, elapsed: number, scrollVelocity: number): void {
-    // Epoch I: subtle levitation & reverence oscillation on Pashupati seal
+  public update(
+    delta: number,
+    elapsed: number,
+    scrollVelocity: number,
+    cameraZ = 0
+  ): void {
+    // 1. Water ripples & caustics shader (Chamber I)
+    if (this.dynamic.waterMaterial?.uniforms['uTime']) {
+      this.dynamic.waterMaterial.uniforms['uTime'].value = elapsed;
+    }
+
+    // 2. Floating golden dust motes shader (corridor-wide)
+    if (this.dynamic.dustMaterial) {
+      if (this.dynamic.dustMaterial.uniforms['uTime']) {
+        this.dynamic.dustMaterial.uniforms['uTime'].value = elapsed;
+      }
+      if (this.dynamic.dustMaterial.uniforms['uScrollVelocity']) {
+        this.dynamic.dustMaterial.uniforms['uScrollVelocity'].value = scrollVelocity;
+      }
+    }
+
+    // 3. Carved relief chisel lighting shader (Chambers I & II)
+    for (const mat of this.dynamic.reliefMaterials) {
+      if (mat.uniforms['uTime']) {
+        mat.uniforms['uTime'].value = elapsed;
+      }
+    }
+
+    // 4. Era threshold portals between chambers
+    for (const portal of this.dynamic.eraPortals) {
+      if (portal.material.uniforms['uTime']) {
+        portal.material.uniforms['uTime'].value = elapsed;
+      }
+      if (portal.material.uniforms['uProximity']) {
+        const dist = Math.abs(cameraZ - portal.zPosition);
+        const proximity = THREE.MathUtils.clamp(1.25 - dist / 24, 0.2, 1.0);
+        portal.material.uniforms['uProximity'].value = proximity;
+      }
+    }
+
+    // 5. Khadi cloth GPU vertex displacement shader (Chamber IV)
+    for (const mat of this.dynamic.khadiMaterials) {
+      if (mat.uniforms['uTime']) {
+        mat.uniforms['uTime'].value = elapsed;
+      }
+      if (mat.uniforms['uScrollVelocity']) {
+        mat.uniforms['uScrollVelocity'].value = scrollVelocity;
+      }
+    }
+
+    // 6. Blueprint wireframe-to-solid transition shader (Chamber V)
+    if (this.dynamic.blueprintMaterial) {
+      if (this.dynamic.blueprintMaterial.uniforms['uTime']) {
+        this.dynamic.blueprintMaterial.uniforms['uTime'].value = elapsed;
+      }
+      const cosmosEpoch = EPOCHS[EPOCHS.length - 1];
+      if (cosmosEpoch && this.dynamic.blueprintMaterial.uniforms['uTransition']) {
+        const distToCosmos = Math.max(0, cameraZ - cosmosEpoch.chamberZ);
+        const targetTransition = THREE.MathUtils.clamp(1.0 - distToCosmos / 24, 0.12, 1.0);
+        const current = Number(this.dynamic.blueprintMaterial.uniforms['uTransition'].value ?? 0.12);
+        this.dynamic.blueprintMaterial.uniforms['uTransition'].value = THREE.MathUtils.lerp(
+          current,
+          targetTransition,
+          1 - Math.exp(-4.5 * delta)
+        );
+      }
+    }
+
+    // 7. Canvas-backed animated visual reels (update visible chambers)
+    for (const entry of this.dynamic.visualReels) {
+      if (Math.abs(cameraZ - entry.zPosition) < 42) {
+        entry.reel.update(elapsed);
+      }
+    }
+
+    // 8. Hero artifact animations
     if (this.dynamic.pashupatiSeal) {
       this.dynamic.pashupatiSeal.rotation.y = Math.sin(elapsed * 0.45) * 0.22;
       this.dynamic.pashupatiSeal.position.y = Math.sin(elapsed * 1.1) * 0.04;
     }
 
-    // Epoch II: nested celestial armillary rings
     this.dynamic.armillaryRings.forEach((ring, index) => {
       const dir = index % 2 === 0 ? 1 : -1;
       ring.rotation.y += delta * (0.22 + index * 0.11) * dir;
       ring.rotation.x += delta * 0.08 * dir;
     });
 
-    // Epoch III: astrolabe rete rotation + caustic jaali light pulse
     if (this.dynamic.astrolabeRete) {
       this.dynamic.astrolabeRete.rotation.z = elapsed * 0.18;
     }
@@ -119,7 +209,6 @@ export class Chambers {
       mat.opacity = 0.055 + Math.sin(elapsed * 0.9 + idx * 0.7) * 0.018;
     });
 
-    // Epoch IV: scroll-velocity-driven charkha wheel + billowing khadi cloth
     const targetSpeed = 0.22 + Math.min(Math.abs(scrollVelocity) * 0.14, 14);
     const blend = 1 - Math.exp(-5.0 * delta);
     this.charkhaAngularVelocity = THREE.MathUtils.lerp(
@@ -138,30 +227,6 @@ export class Chambers {
         delta * this.charkhaAngularVelocity * 3.2;
     }
 
-    for (const banner of this.dynamic.khadiBanners) {
-      const posAttr = banner.mesh.geometry.attributes['position'];
-      if (!(posAttr instanceof THREE.BufferAttribute)) {
-        continue;
-      }
-      const arr = posAttr.array as Float32Array;
-      const base = banner.basePositions;
-      const wind = 1 + Math.min(Math.abs(scrollVelocity) * 0.08, 1.5);
-      for (let i = 0; i < arr.length; i += 3) {
-        const bx = base[i] ?? 0;
-        const by = base[i + 1] ?? 0;
-        // Anchor top edge (y ~ +1.8) and billow downward
-        const factor = Math.max(0, (1.8 - by) / 3.6);
-        const wave =
-          Math.sin(elapsed * 1.6 + by * 1.7 + bx * 1.2 + banner.phase) *
-          0.11 *
-          wind *
-          factor;
-        arr[i + 2] = (base[i + 2] ?? 0) + wave;
-      }
-      posAttr.needsUpdate = true;
-    }
-
-    // Epoch V: Aryabhata zero-G orbital attitude & telemetry rings
     if (this.dynamic.aryabhataBus) {
       this.dynamic.aryabhataBus.rotation.y = elapsed * 0.28;
       this.dynamic.aryabhataBus.rotation.x = Math.sin(elapsed * 0.4) * 0.18;
@@ -171,7 +236,7 @@ export class Chambers {
       ring.rotation.z += delta * (idx === 0 ? 0.32 : -0.24);
     });
 
-    // Update hover/active halo feedback across all artifacts
+    // Hover/active inspection halo feedback
     for (const [id, handle] of this.artifacts) {
       const isHovered = this.hoveredId === id;
       const isActive = this.activeId === id;
@@ -187,6 +252,9 @@ export class Chambers {
   }
 
   public dispose(): void {
+    for (const entry of this.dynamic.visualReels) {
+      entry.reel.dispose();
+    }
     for (const item of this.disposables) {
       item.dispose();
     }
@@ -216,7 +284,6 @@ export class Chambers {
     floor.position.set(0, -0.02, -totalLength * 0.42);
     this.root.add(floor);
 
-    // Blueprint meridian guide rails running through all 5 chambers
     const railGeo = this.track(new THREE.BoxGeometry(0.03, 0.015, totalLength));
     const railMat = this.track(
       new THREE.MeshBasicMaterial({
@@ -233,12 +300,155 @@ export class Chambers {
     }
   }
 
+  private buildDustMotes(maxDpr: number): void {
+    const count = 550;
+    const positions = new Float32Array(count * 3);
+    const scales = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const speeds = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 14;
+      positions[i * 3 + 1] = Math.random() * 6.5 + 0.2;
+      positions[i * 3 + 2] = 10 - Math.random() * 128;
+
+      scales[i] = 0.65 + Math.random() * 1.45;
+      phases[i] = Math.random() * Math.PI * 2;
+      speeds[i] = 0.35 + Math.random() * 0.65;
+    }
+
+    const geometry = this.track(new THREE.BufferGeometry());
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
+    geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const material = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.dustMotesVert,
+        fragmentShader: SHADERS.dustMotesFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: pixelRatio },
+          uScrollVelocity: { value: 0 },
+          uGoldColor: { value: new THREE.Color(0xe6b86a) },
+          uAccentColor: { value: new THREE.Color(0x4cc9f0) },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+
+    this.dynamic.dustMaterial = material;
+    const points = new THREE.Points(geometry, material);
+    points.name = 'corridor-dust-motes';
+    this.root.add(points);
+  }
+
+  private buildEraPortals(): void {
+    const portalGeo = this.track(new THREE.PlaneGeometry(8.8, 6.2, 1, 1));
+
+    for (let i = 0; i < EPOCHS.length - 1; i++) {
+      const current = EPOCHS[i];
+      const next = EPOCHS[i + 1];
+      if (!current || !next) {
+        continue;
+      }
+      const midZ = (current.chamberZ + next.chamberZ) * 0.5;
+      const material = this.track(
+        new THREE.ShaderMaterial({
+          vertexShader: SHADERS.surfaceVert,
+          fragmentShader: SHADERS.eraPortalFrag,
+          uniforms: {
+            uTime: { value: 0 },
+            uProximity: { value: 0.45 },
+            uColorA: { value: new THREE.Color(current.palette.primary) },
+            uColorB: { value: new THREE.Color(next.palette.primary) },
+            uAccentColor: { value: new THREE.Color(0x4cc9f0) },
+          },
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+
+      const portalMesh = new THREE.Mesh(portalGeo, material);
+      portalMesh.position.set(0, 2.9, midZ);
+      portalMesh.name = `era-portal-${current.id}-to-${next.id}`;
+      this.root.add(portalMesh);
+
+      this.dynamic.eraPortals.push({
+        material,
+        zPosition: midZ,
+      });
+    }
+  }
+
+  private buildVisualReelDisplay(
+    chamberGroup: THREE.Group,
+    epoch: EpochSpec,
+    x: number,
+    z: number,
+    rotY: number
+  ): void {
+    const reel = new VisualReelTexture(epoch);
+    this.dynamic.visualReels.push({
+      reel,
+      zPosition: epoch.chamberZ + z,
+    });
+
+    const frameGroup = new THREE.Group();
+    frameGroup.position.set(x, 1.85, z);
+    frameGroup.rotation.y = rotY;
+
+    const screenGeo = this.track(new THREE.PlaneGeometry(2.56, 1.44));
+    const screenMat = this.track(
+      new THREE.MeshBasicMaterial({
+        map: reel.texture,
+        transparent: true,
+        opacity: 0.92,
+      })
+    );
+    const screen = new THREE.Mesh(screenGeo, screenMat);
+    frameGroup.add(screen);
+
+    const backingGeo = this.track(new THREE.BoxGeometry(2.68, 1.56, 0.06));
+    const backingMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x0d0d12,
+        roughness: 0.5,
+        metalness: 0.6,
+      })
+    );
+    const backing = new THREE.Mesh(backingGeo, backingMat);
+    backing.position.z = -0.04;
+    frameGroup.add(backing);
+
+    const borderEdges = this.track(new THREE.EdgesGeometry(backingGeo));
+    const borderWire = new THREE.LineSegments(
+      borderEdges,
+      this.track(
+        new THREE.LineBasicMaterial({
+          color: 0xc89656,
+          transparent: true,
+          opacity: 0.6,
+        })
+      )
+    );
+    borderWire.position.z = -0.04;
+    frameGroup.add(borderWire);
+
+    chamberGroup.add(frameGroup);
+  }
+
   private buildEpochChamber(epoch: EpochSpec): void {
     const chamberGroup = new THREE.Group();
     chamberGroup.name = `chamber-${epoch.id}`;
     chamberGroup.position.set(0, 0, epoch.chamberZ);
 
-    // Epoch lighting rig
     const ambient = new THREE.AmbientLight(0xede6d6, 0.22);
     const keyLight = new THREE.PointLight(epoch.palette.light, 16, 22, 1.4);
     keyLight.position.set(3.2, 5.2, 2.5);
@@ -257,6 +467,17 @@ export class Chambers {
     };
 
     builderMap[epoch.id](chamberGroup, epoch);
+
+    // Mount an animated canvas-backed visual reel framing each epoch
+    const isEven = EPOCHS.indexOf(epoch) % 2 === 0;
+    this.buildVisualReelDisplay(
+      chamberGroup,
+      epoch,
+      isEven ? 3.25 : -3.25,
+      1.8,
+      isEven ? -0.45 : 0.45
+    );
+
     this.root.add(chamberGroup);
   }
 
@@ -272,7 +493,6 @@ export class Chambers {
     artifactRoot.position.set(ax, ay, az);
     artifactRoot.add(artifactContent);
 
-    // Blueprint inspection ring under/around the artifact
     const haloGeo = this.track(new THREE.RingGeometry(hitRadius * 0.72, hitRadius * 0.76, 48));
     const haloMat = this.track(
       new THREE.MeshBasicMaterial({
@@ -287,7 +507,6 @@ export class Chambers {
     haloMesh.position.y = -ay + 0.04;
     artifactRoot.add(haloMesh);
 
-    // Raycast collider sphere
     const hitGeo = this.track(new THREE.SphereGeometry(hitRadius, 16, 12));
     const hitMat = this.track(
       new THREE.MeshBasicMaterial({
@@ -336,7 +555,6 @@ export class Chambers {
       })
     );
 
-    // Mohenjo-daro stepwell / Great Bath stepped terraces
     const stepCount = 5;
     for (let i = 0; i < stepCount; i++) {
       const span = 10.5 - i * 1.45;
@@ -347,7 +565,6 @@ export class Chambers {
       group.add(mesh);
     }
 
-    // Flanking stepped ghat walls
     const wallGeo = this.track(new THREE.BoxGeometry(1.1, 2.8, 10));
     for (const side of [-5.2, 5.2]) {
       const wall = new THREE.Mesh(wallGeo, darkBrickMat);
@@ -355,35 +572,51 @@ export class Chambers {
       group.add(wall);
     }
 
-    // Reflective water basin plane at stepwell center
-    const waterGeo = this.track(new THREE.PlaneGeometry(4.4, 3.9));
+    // Custom GLSL water shader with animated ripples and golden caustics
+    const waterGeo = this.track(new THREE.PlaneGeometry(4.4, 3.9, 48, 48));
     const waterMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x0c1b24,
-        roughness: 0.14,
-        metalness: 0.72,
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.waterVert,
+        fragmentShader: SHADERS.waterFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uRippleAmplitude: { value: 0.032 },
+          uDeepColor: { value: new THREE.Color(0x07121a) },
+          uGoldColor: { value: new THREE.Color(0xe6b86a) },
+          uAccentColor: { value: new THREE.Color(0x4cc9f0) },
+        },
+        transparent: true,
       })
     );
+    this.dynamic.waterMaterial = waterMat;
+
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.set(0, 0.22, -1.2);
+    water.position.set(0, 0.23, -1.2);
     group.add(water);
 
-    // Pedestal for Pashupati Seal
     const plinthGeo = this.track(new THREE.BoxGeometry(1.25, 0.95, 1.25));
     const plinth = new THREE.Mesh(plinthGeo, brickMat);
     plinth.position.set(0, 0.48, -1.2);
     group.add(plinth);
 
-    // Hero Artifact: Pashupati Steatite Seal
+    // Hero Artifact: Pashupati Seal with reliefChisel shader slab
     const sealGroup = new THREE.Group();
-    const steatiteMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xd6cab4,
-        roughness: 0.52,
-        metalness: 0.15,
+    const steatiteReliefMat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.surfaceVert,
+        fragmentShader: SHADERS.reliefChiselFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uBaseColor: { value: new THREE.Color(0xd6cab4) },
+          uChiselColor: { value: new THREE.Color(0x745430) },
+          uGoldColor: { value: new THREE.Color(0xe6b86a) },
+          uLightPos: { value: new THREE.Vector3(3.2, 5.2, epoch.chamberZ + 2.5) },
+        },
       })
     );
+    this.dynamic.reliefMaterials.push(steatiteReliefMat);
+
     const reliefMat = this.track(
       new THREE.MeshStandardMaterial({
         color: 0x8a6539,
@@ -394,14 +627,12 @@ export class Chambers {
 
     const slab = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.05, 1.05, 0.16)),
-      steatiteMat
+      steatiteReliefMat
     );
     sealGroup.add(slab);
 
-    // Raised border frame
     const frameGeo = this.track(new THREE.BoxGeometry(1.12, 1.12, 0.08));
-    const edges = new THREE.EdgesGeometry(frameGeo);
-    this.track(edges);
+    const edges = this.track(new THREE.EdgesGeometry(frameGeo));
     const borderWire = new THREE.LineSegments(
       edges,
       this.track(
@@ -414,7 +645,6 @@ export class Chambers {
     );
     sealGroup.add(borderWire);
 
-    // Central horned yogic motif relief
     const torso = new THREE.Mesh(
       this.track(new THREE.CylinderGeometry(0.11, 0.16, 0.34, 8)),
       reliefMat
@@ -432,7 +662,6 @@ export class Chambers {
     crown.rotation.z = Math.PI;
     crown.position.set(0, 0.33, 0.09);
 
-    // Pictographic Indus script bars at top
     for (let i = -2; i <= 2; i++) {
       const glyph = new THREE.Mesh(
         this.track(new THREE.BoxGeometry(0.06, 0.11, 0.03)),
@@ -460,6 +689,21 @@ export class Chambers {
         metalness: 0.15,
       })
     );
+    const carvedStoneMat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.surfaceVert,
+        fragmentShader: SHADERS.reliefChiselFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uBaseColor: { value: new THREE.Color(0xc89656) },
+          uChiselColor: { value: new THREE.Color(0x3b322c) },
+          uGoldColor: { value: new THREE.Color(0xe6b86a) },
+          uLightPos: { value: new THREE.Vector3(3.2, 5.2, epoch.chamberZ + 2.5) },
+        },
+      })
+    );
+    this.dynamic.reliefMaterials.push(carvedStoneMat);
+
     const goldMat = this.track(
       new THREE.MeshStandardMaterial({
         color: epoch.palette.accent,
@@ -468,7 +712,6 @@ export class Chambers {
       })
     );
 
-    // Ajanta rock-cut colonnade (fluted octagonal pillars + capitals + vault ribs)
     const shaftGeo = this.track(new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8));
     const capitalGeo = this.track(new THREE.CylinderGeometry(0.55, 0.34, 0.45, 8));
     const baseGeo = this.track(new THREE.BoxGeometry(0.95, 0.35, 0.95));
@@ -479,7 +722,7 @@ export class Chambers {
         const pillar = new THREE.Group();
         pillar.position.set(side, 0, zPos);
 
-        const base = new THREE.Mesh(baseGeo, basaltMat);
+        const base = new THREE.Mesh(baseGeo, carvedStoneMat);
         base.position.y = 0.175;
         const shaft = new THREE.Mesh(shaftGeo, basaltMat);
         shaft.position.y = 2.5;
@@ -490,14 +733,12 @@ export class Chambers {
         group.add(pillar);
       }
 
-      // Chaitya ribbed barrel vault overhead
       const archGeo = this.track(new THREE.TorusGeometry(3.65, 0.12, 8, 32, Math.PI));
-      const arch = new THREE.Mesh(archGeo, basaltMat);
+      const arch = new THREE.Mesh(archGeo, carvedStoneMat);
       arch.position.set(0, 4.95, zPos);
       group.add(arch);
     }
 
-    // Hero Artifact: Siddhantic Armillary Sphere
     const sphereGroup = new THREE.Group();
     const ringSpecs = [
       { radius: 0.85, tube: 0.028, tiltX: 0.35, tiltZ: 0.15 },
@@ -530,7 +771,6 @@ export class Chambers {
     );
     sphereGroup.add(core);
 
-    // Axis meridian rod
     const axis = new THREE.Mesh(
       this.track(new THREE.CylinderGeometry(0.018, 0.018, 1.9, 8)),
       goldMat
@@ -558,7 +798,6 @@ export class Chambers {
       })
     );
 
-    // Mehrab pointed arch bays
     for (const zPos of [2.6, -1.1, -4.8]) {
       const frame = new THREE.Group();
       frame.position.set(0, 0, zPos);
@@ -575,7 +814,6 @@ export class Chambers {
       );
       rightPier.position.set(3.4, 1.9, 0);
 
-      // Pointed mehrab arch composed of two offset curved segments
       const leftCurve = new THREE.Mesh(
         this.track(new THREE.TorusGeometry(2.4, 0.16, 8, 24, Math.PI * 0.56)),
         sandstoneMat
@@ -593,7 +831,6 @@ export class Chambers {
       group.add(frame);
     }
 
-    // Perforated Jaali lattice screens & caustic light shafts
     const jaaliGeo = this.track(new THREE.PlaneGeometry(4.2, 3.4, 10, 10));
     const shaftGeo = this.track(new THREE.ConeGeometry(1.1, 6.5, 4, 1, true));
     const shaftMat = this.track(
@@ -620,7 +857,6 @@ export class Chambers {
       this.dynamic.jaaliShafts.push(shaft);
     }
 
-    // Hero Artifact: Pietra Dura Astrolabe
     const astrolabeGroup = new THREE.Group();
     const brassMat = this.track(
       new THREE.MeshStandardMaterial({
@@ -655,7 +891,6 @@ export class Chambers {
     mater.rotation.x = Math.PI / 2;
     astrolabeGroup.add(mater);
 
-    // Pietra dura floral/radial stone inlays
     for (let i = 0; i < 8; i++) {
       const angle = (i / 8) * Math.PI * 2;
       const gem = new THREE.Mesh(
@@ -666,7 +901,6 @@ export class Chambers {
       astrolabeGroup.add(gem);
     }
 
-    // Rotating Rete lattice
     const reteGroup = new THREE.Group();
     reteGroup.position.z = 0.07;
     const eclipticRing = new THREE.Mesh(
@@ -682,7 +916,6 @@ export class Chambers {
     astrolabeGroup.add(reteGroup);
     this.dynamic.astrolabeRete = reteGroup;
 
-    // Suspension kursi ring at top
     const kursi = new THREE.Mesh(
       this.track(new THREE.TorusGeometry(0.11, 0.02, 8, 20)),
       brassMat
@@ -701,16 +934,7 @@ export class Chambers {
         metalness: 0.1,
       })
     );
-    const khadiMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: epoch.palette.primary,
-        roughness: 0.94,
-        metalness: 0.02,
-        side: THREE.DoubleSide,
-      })
-    );
 
-    // Civic colonnade columns
     const colGeo = this.track(new THREE.CylinderGeometry(0.32, 0.36, 5.2, 16));
     for (let i = 0; i < 4; i++) {
       const zPos = 3.2 - i * 2.8;
@@ -721,30 +945,36 @@ export class Chambers {
       }
     }
 
-    // Suspended Khadi cloth banners (animated vertex wave in update())
+    // Suspended Khadi cloth banners driven by custom khadiCloth.vert.glsl
+    const bannerGeo = this.track(new THREE.PlaneGeometry(1.05, 3.6, 12, 24));
     for (let i = 0; i < 4; i++) {
-      const bannerGeo = this.track(new THREE.PlaneGeometry(1.05, 3.6, 8, 18));
-      const posAttr = bannerGeo.attributes['position'];
-      const basePositions =
-        posAttr instanceof THREE.BufferAttribute
-          ? new Float32Array(posAttr.array as Float32Array)
-          : new Float32Array();
+      const khadiShaderMat = this.track(
+        new THREE.ShaderMaterial({
+          vertexShader: SHADERS.khadiClothVert,
+          fragmentShader: SHADERS.khadiClothFrag,
+          uniforms: {
+            uTime: { value: 0 },
+            uWindStrength: { value: 0.14 },
+            uScrollVelocity: { value: 0 },
+            uPhase: { value: i * 1.4 },
+            uClothColor: { value: new THREE.Color(epoch.palette.primary) },
+            uGoldColor: { value: new THREE.Color(0xc89656) },
+            uLightPos: { value: new THREE.Vector3(3.2, 5.2, epoch.chamberZ + 2.5) },
+          },
+          side: THREE.DoubleSide,
+          transparent: true,
+        })
+      );
+      this.dynamic.khadiMaterials.push(khadiShaderMat);
 
-      const banner = new THREE.Mesh(bannerGeo, khadiMat);
+      const banner = new THREE.Mesh(bannerGeo, khadiShaderMat);
       const side = i % 2 === 0 ? -2.7 : 2.7;
       const zPos = i < 2 ? 1.5 : -2.6;
       banner.position.set(side, 2.55, zPos);
       banner.rotation.y = side < 0 ? 0.35 : -0.35;
       group.add(banner);
-
-      this.dynamic.khadiBanners.push({
-        mesh: banner,
-        basePositions,
-        phase: i * 1.35,
-      });
     }
 
-    // Hero Artifact: Swaraj Charkha (scroll-velocity spinning wheel)
     const charkhaGroup = new THREE.Group();
     const teakMat = this.track(
       new THREE.MeshStandardMaterial({
@@ -760,8 +990,13 @@ export class Chambers {
         metalness: 0.85,
       })
     );
+    const cordMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xede6d6,
+        roughness: 0.9,
+      })
+    );
 
-    // Base plank
     const base = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.85, 0.12, 0.56)),
       teakMat
@@ -769,7 +1004,6 @@ export class Chambers {
     base.position.y = -0.52;
     charkhaGroup.add(base);
 
-    // Uprights for flywheel
     for (const zOff of [-0.18, 0.18]) {
       const post = new THREE.Mesh(
         this.track(new THREE.BoxGeometry(0.1, 0.85, 0.08)),
@@ -779,7 +1013,6 @@ export class Chambers {
       charkhaGroup.add(post);
     }
 
-    // Spinning flywheel
     const wheelGroup = new THREE.Group();
     wheelGroup.position.set(0.45, 0.28, 0);
     const rim = new THREE.Mesh(
@@ -797,7 +1030,6 @@ export class Chambers {
     charkhaGroup.add(wheelGroup);
     this.dynamic.charkhaWheel = wheelGroup;
 
-    // Spindle assembly
     const spindle = new THREE.Mesh(
       this.track(new THREE.CylinderGeometry(0.03, 0.07, 0.72, 12)),
       brassMat
@@ -807,10 +1039,9 @@ export class Chambers {
     charkhaGroup.add(spindle);
     this.dynamic.charkhaSpindle = spindle;
 
-    // Drive cord linking flywheel & spindle
     const cord = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.05, 0.012, 0.012)),
-      khadiMat
+      cordMat
     );
     cord.position.set(-0.05, 0.06, 0);
     cord.rotation.z = 0.36;
@@ -820,13 +1051,24 @@ export class Chambers {
   }
 
   private buildCosmosChamber(group: THREE.Group, epoch: EpochSpec): void {
-    const concreteMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: epoch.palette.primary,
-        roughness: 0.9,
-        metalness: 0.08,
+    // Wireframe-to-solid blueprint shader on Chamber V brutalist monoliths
+    const blueprintMat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.surfaceVert,
+        fragmentShader: SHADERS.blueprintFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uTransition: { value: 0.15 },
+          uSolidColor: { value: new THREE.Color(epoch.palette.primary) },
+          uWireColor: { value: new THREE.Color(0x4cc9f0) },
+          uGoldColor: { value: new THREE.Color(0xe6b86a) },
+          uLightPos: { value: new THREE.Vector3(3.2, 6.0, epoch.chamberZ + 2.5) },
+        },
+        transparent: true,
       })
     );
+    this.dynamic.blueprintMaterial = blueprintMat;
+
     const solarMat = this.track(
       new THREE.MeshStandardMaterial({
         color: 0x102845,
@@ -844,7 +1086,6 @@ export class Chambers {
       })
     );
 
-    // Brutalist concrete monoliths & cantilevered fins
     const monolithSpecs = [
       { x: -4.4, y: 3.1, z: 2.2, w: 1.5, h: 6.2, d: 2.2 },
       { x: 4.4, y: 3.4, z: 0.6, w: 1.7, h: 6.8, d: 2.4 },
@@ -855,21 +1096,19 @@ export class Chambers {
     for (const m of monolithSpecs) {
       const slab = new THREE.Mesh(
         this.track(new THREE.BoxGeometry(m.w, m.h, m.d)),
-        concreteMat
+        blueprintMat
       );
       slab.position.set(m.x, m.y, m.z);
       group.add(slab);
     }
 
-    // Overhead brutalist brise-soleil beam
     const beam = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(10.8, 0.65, 1.4)),
-      concreteMat
+      blueprintMat
     );
     beam.position.set(0, 6.1, -1.2);
     group.add(beam);
 
-    // Hero Artifact: Aryabhata Satellite (26-sided polyhedral bus + antennas)
     const satRoot = new THREE.Group();
     const satBus = new THREE.Group();
 
@@ -879,8 +1118,7 @@ export class Chambers {
     );
     satBus.add(body);
 
-    const busEdges = new THREE.EdgesGeometry(body.geometry);
-    this.track(busEdges);
+    const busEdges = this.track(new THREE.EdgesGeometry(body.geometry));
     const gridWire = new THREE.LineSegments(
       busEdges,
       this.track(
@@ -893,14 +1131,12 @@ export class Chambers {
     );
     satBus.add(gridWire);
 
-    // Equatorial gold thermal collar
     const collar = new THREE.Mesh(
       this.track(new THREE.CylinderGeometry(0.7, 0.7, 0.14, 12)),
       goldFoilMat
     );
     satBus.add(collar);
 
-    // 4 telemetry whip antennas
     const antennaGeo = this.track(new THREE.CylinderGeometry(0.012, 0.012, 0.95, 6));
     for (let i = 0; i < 4; i++) {
       const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -914,7 +1150,6 @@ export class Chambers {
     satRoot.add(satBus);
     this.dynamic.aryabhataBus = satBus;
 
-    // Orbital telemetry rings surrounding Aryabhata
     const orbitMat = this.track(
       new THREE.MeshBasicMaterial({
         color: 0x4cc9f0,
@@ -936,4 +1171,3 @@ export class Chambers {
     this.registerArtifact(group, epoch, satRoot, 1.25);
   }
 }
-
