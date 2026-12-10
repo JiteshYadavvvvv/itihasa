@@ -25,14 +25,6 @@ body {
   line-height: 1.55;
 }
 
-html.has-custom-cursor,
-html.has-custom-cursor body,
-html.has-custom-cursor a,
-html.has-custom-cursor button,
-html.has-custom-cursor canvas {
-  cursor: none !important;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -71,14 +63,18 @@ html.lenis body {
   z-index: var(--z-canvas);
 }
 
-/* Signature Custom Cursor */
+/* Lightweight Visual Custom Cursor (never blocks pointer events) */
+.itihasa-cursor,
+.itihasa-cursor * {
+  pointer-events: none !important;
+}
+
 .itihasa-cursor {
   position: fixed;
   inset: 0;
   z-index: var(--z-cursor);
-  pointer-events: none;
   opacity: 0;
-  transition: opacity 220ms ease;
+  transition: opacity 200ms ease;
 }
 
 .itihasa-cursor.is-visible {
@@ -98,21 +94,23 @@ html.lenis body {
 }
 
 .itihasa-cursor.is-interactive .itihasa-cursor-dot {
+  width: 8px;
+  height: 8px;
   background-color: var(--color-terracotta);
 }
 
 .itihasa-cursor.is-pressed .itihasa-cursor-dot {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 
 .itihasa-cursor-ring {
   position: fixed;
   top: 0;
   left: 0;
-  width: 34px;
-  height: 34px;
-  border: 1px solid rgba(22, 21, 19, 0.32);
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(22, 21, 19, 0.28);
   border-radius: 999px;
   background-color: transparent;
   will-change: transform, width, height, border-radius;
@@ -135,7 +133,7 @@ html.lenis body {
   padding: 0.2rem 0.5rem;
   border: 1px solid var(--border-hairline);
   border-radius: 999px;
-  background-color: var(--color-paper);
+  background-color: rgba(245, 241, 232, 0.94);
   color: var(--color-ink);
   font-family: var(--font-mono);
   font-size: 0.6rem;
@@ -144,70 +142,188 @@ html.lenis body {
   white-space: nowrap;
   opacity: 0;
   will-change: transform, opacity;
-  transition: opacity 160ms ease;
+  transition: opacity 150ms ease;
 }
 
 .itihasa-cursor.has-pill .itihasa-cursor-pill {
   opacity: 1;
 }
 
-/* Preloader Gate */
+/* Full-Bleed Atmospheric Entry */
 .preloader-gate {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
   z-index: var(--z-preloader);
   display: grid;
-  place-items: center;
-  padding: var(--gutter);
-  background: radial-gradient(circle at 50% 42%, var(--color-paper) 0%, var(--color-gallery) 100%);
-  transition: opacity 480ms var(--ease-architectural),
-    visibility 480ms var(--ease-architectural);
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(1.5rem, 4vw, 3rem) var(--gutter);
+  transition: opacity 620ms var(--ease-architectural),
+    visibility 620ms var(--ease-architectural);
 }
 
 .preloader-gate.is-dismissed {
   opacity: 0;
   visibility: hidden;
+  pointer-events: none !important;
+}
+
+.preloader-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 85% 75% at 50% 48%,
+    rgba(245, 241, 232, 0.34) 0%,
+    rgba(245, 241, 232, 0.72) 62%,
+    rgba(234, 228, 215, 0.9) 100%
+  );
+}
+
+.preloader-topbar,
+.preloader-center,
+.preloader-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.preloader-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.18em;
+  color: var(--color-caption);
   pointer-events: none;
 }
 
-.preloader-card {
-  width: min(35rem, 100%);
-  padding: clamp(2rem, 5vw, 3.5rem);
-  border: 1px solid var(--border-hairline);
-  background: rgba(245, 241, 232, 0.92);
+.preloader-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
+  padding: var(--space-8) 0;
 }
 
-.preloader-eyebrow {
+.preloader-kicker {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   color: var(--color-terracotta);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 .preloader-title {
   font-family: var(--font-display);
-  font-size: clamp(3rem, 8vw, 5.25rem);
+  font-size: clamp(4.2rem, 15vw, 11rem);
   font-weight: 400;
-  letter-spacing: 0.18em;
-  line-height: 1;
+  letter-spacing: 0.14em;
+  line-height: 0.92;
   color: var(--color-ink);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .preloader-subtitle {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-style: italic;
+  font-size: clamp(1.15rem, 2vw, 1.55rem);
+  color: var(--color-ink);
+  opacity: 0.8;
+  max-width: 34ch;
+  margin-bottom: var(--space-8);
+}
+
+.preloader-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.preloader-enter-btn {
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.22em;
+  padding: 1rem 2.75rem;
+  border: 1px solid var(--color-ink);
+  background: rgba(245, 241, 232, 0.82);
+  color: var(--color-ink);
+  backdrop-filter: blur(6px);
+  transition: background-color 240ms var(--ease-architectural),
+    color 240ms var(--ease-architectural),
+    border-color 240ms var(--ease-architectural),
+    transform 240ms var(--ease-architectural);
+}
+
+.preloader-enter-btn:hover,
+.preloader-enter-btn:focus-visible {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border-color: var(--color-ink);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.preloader-sound-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
   color: var(--color-caption);
-  margin-bottom: var(--space-6);
+}
+
+.preloader-silent-btn {
+  cursor: pointer;
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  padding: 0.25rem 0.1rem;
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: var(--color-ink);
+  transition: color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+.preloader-silent-btn:hover,
+.preloader-silent-btn:focus-visible {
+  color: var(--color-terracotta);
+  border-bottom-color: var(--color-terracotta);
+  outline: none;
+}
+
+.preloader-sound-divider {
+  opacity: 0.45;
+}
+
+.preloader-sound-note {
+  opacity: 0.8;
+}
+
+.preloader-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  pointer-events: none;
 }
 
 .preloader-progress-track {
   width: 100%;
   height: 1px;
   background: var(--border-hairline);
-  margin-bottom: var(--space-6);
   overflow: hidden;
 }
 
@@ -220,51 +336,27 @@ html.lenis body {
   transition: transform 360ms var(--ease-architectural);
 }
 
-.preloader-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-4);
-}
-
-.preloader-btn {
+.preloader-scroll-hint {
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.16em;
-  padding: var(--space-3) var(--space-6);
-  border: 1px solid var(--color-ink);
-  transition: background-color var(--duration-fast) ease,
-    border-color var(--duration-fast) ease,
-    color var(--duration-fast) ease;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  color: var(--color-caption);
+  text-align: center;
 }
 
-.preloader-btn-primary {
-  background: var(--color-ink);
-  color: var(--color-paper);
-}
-
-.preloader-btn-primary:hover {
-  background: var(--color-terracotta);
-  border-color: var(--color-terracotta);
-}
-
-.preloader-btn-secondary {
-  background: transparent;
-  color: var(--color-ink);
-  border-color: var(--border-hairline);
-}
-
-.preloader-btn-secondary:hover {
-  border-color: var(--color-ink);
-}
-
+/* Gallery Overlay (revealed after entry) */
 .ui-overlay {
   position: relative;
   z-index: var(--z-content);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 540ms var(--ease-architectural);
 }
 
-/* Uncluttered Museum Header */
+.ui-overlay.is-entered {
+  opacity: 1;
+}
+
 .hud-header {
   position: fixed;
   top: 0;
@@ -309,6 +401,7 @@ html.lenis body {
   gap: var(--space-6);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+  pointer-events: none;
 }
 
 .hud-year {
@@ -318,12 +411,13 @@ html.lenis body {
 }
 
 .audio-toggle {
+  cursor: pointer;
   pointer-events: auto;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   letter-spacing: 0.14em;
   color: var(--color-ink);
-  background: rgba(245, 241, 232, 0.85);
+  background: rgba(245, 241, 232, 0.88);
   border: 1px solid var(--border-hairline);
   padding: var(--space-2) var(--space-3);
   transition: border-color var(--duration-fast) ease,
@@ -337,7 +431,6 @@ html.lenis body {
   color: var(--color-terracotta);
 }
 
-/* Roman Numeral Timeline Rail */
 .timeline-rail {
   position: fixed;
   right: var(--gutter);
@@ -347,10 +440,12 @@ html.lenis body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .timeline-numeral {
+  cursor: pointer;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -394,10 +489,10 @@ html.lenis body {
   border-right-color: var(--color-terracotta);
 }
 
-/* Editorial Chapters */
 .scroll-container {
   position: relative;
   width: 100%;
+  pointer-events: none;
 }
 
 .chapter {
@@ -406,6 +501,7 @@ html.lenis body {
   align-items: center;
   padding: var(--space-16) var(--gutter);
   opacity: 0.32;
+  pointer-events: none;
   transition: opacity var(--duration-base) var(--ease-architectural);
 }
 
@@ -423,6 +519,7 @@ html.lenis body {
     rgba(245, 241, 232, 0.65) 75%,
     rgba(245, 241, 232, 0) 100%
   );
+  pointer-events: none;
 }
 
 .chapter-index {
@@ -461,13 +558,14 @@ html.lenis body {
 }
 
 .chapter-inspect-hint {
+  cursor: pointer;
   display: inline-block;
   pointer-events: auto;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   letter-spacing: 0.14em;
   color: var(--color-ink);
-  background: rgba(245, 241, 232, 0.85);
+  background: rgba(245, 241, 232, 0.9);
   border: 1px solid var(--border-hairline);
   padding: var(--space-2) var(--space-4);
   transition: border-color var(--duration-fast) ease,
@@ -481,7 +579,6 @@ html.lenis body {
   background: var(--color-gallery);
 }
 
-/* Slide-Over Editorial Artifact Panel */
 .artifact-panel {
   position: fixed;
   top: 0;
@@ -559,6 +656,8 @@ html.lenis body {
 }
 
 .artifact-exit {
+  cursor: pointer;
+  pointer-events: auto;
   align-self: flex-start;
   font-family: var(--font-mono);
   font-size: var(--text-xs);

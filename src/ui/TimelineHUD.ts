@@ -41,7 +41,7 @@ export class TimelineHUD {
   private activeEpochIndex = 0;
   private isDisposed = false;
 
-  private readonly handleAudioClickBound: () => void;
+  private readonly handleAudioClickBound: (event: Event) => void;
   private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
 
   constructor(options: TimelineHUDOptions) {
@@ -58,7 +58,10 @@ export class TimelineHUD {
 
     this.buildRomanNumeralRail();
 
-    this.handleAudioClickBound = () => this.onToggleAudio();
+    this.handleAudioClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.onToggleAudio();
+    };
     this.handleKeyDownBound = this.handleKeyDown.bind(this);
 
     this.audioBtn?.addEventListener('click', this.handleAudioClickBound);
@@ -139,7 +142,8 @@ export class TimelineHUD {
       label.textContent = epoch.era;
 
       btn.append(numeral, label);
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (event: Event) => {
+        event.stopPropagation();
         this.onSelectEpoch(epoch.id);
       });
 

@@ -51,34 +51,51 @@
       <canvas id="itihasa-canvas" aria-hidden="true"></canvas>
 
       <section id="preloader-gate" class="preloader-gate" aria-label="ITIHASA Entry Gate">
-        <div class="preloader-card">
-          <p class="preloader-eyebrow">MONOGRAPH &amp; SPATIAL GALLERY · I–V</p>
+        <div class="preloader-scrim" aria-hidden="true"></div>
+
+        <header class="preloader-topbar">
+          <span class="preloader-era-span">2600 BCE — PRESENT</span>
+          <span class="preloader-folio-tag">SPATIAL MONOGRAPH · I–V</span>
+        </header>
+
+        <div class="preloader-center">
+          <p class="preloader-kicker">ARCHITECTURAL &amp; MATERIAL ARCHIVE</p>
           <h1 class="preloader-title">ITIHASA</h1>
           <p class="preloader-subtitle">
             Five Millennia of Indian Architecture, Science &amp; Material Memory
           </p>
-          <div class="preloader-progress-track" aria-hidden="true">
-            <div class="preloader-progress-fill"></div>
-          </div>
+
           <div class="preloader-actions">
             <button
               type="button"
-              class="preloader-btn preloader-btn-primary"
+              class="preloader-enter-btn"
               data-enter="sound"
               data-cursor="OPEN"
             >
-              ENTER WITH SOUND
+              <span class="preloader-enter-label">ENTER WITH SOUND</span>
             </button>
-            <button
-              type="button"
-              class="preloader-btn preloader-btn-secondary"
-              data-enter="silent"
-              data-cursor="OPEN"
-            >
-              ENTER SILENT
-            </button>
+
+            <div class="preloader-sound-row">
+              <button
+                type="button"
+                class="preloader-silent-btn"
+                data-enter="silent"
+                data-cursor="OPEN"
+              >
+                ENTER SILENT
+              </button>
+              <span class="preloader-sound-divider" aria-hidden="true">·</span>
+              <span class="preloader-sound-note">Sound on / Sound off</span>
+            </div>
           </div>
         </div>
+
+        <footer class="preloader-footer">
+          <div class="preloader-progress-track" aria-hidden="true">
+            <div class="preloader-progress-fill"></div>
+          </div>
+          <span class="preloader-scroll-hint">INDUS VALLEY · GUPTA · MUGHAL · SWARAJ · REPUBLIC</span>
+        </footer>
       </section>
 
       <div id="ui-overlay" class="ui-overlay">

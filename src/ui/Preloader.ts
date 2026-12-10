@@ -10,9 +10,10 @@ export class Preloader {
   private readonly onEnter: (withSound: boolean) => void;
   private isEntered = false;
   private isDisposed = false;
+  private hideTimer: number | null = null;
 
-  private readonly handleSoundClickBound: () => void;
-  private readonly handleSilentClickBound: () => void;
+  private readonly handleSoundClickBound: (event: Event) => void;
+  private readonly handleSilentClickBound: (event: Event) => void;
 
   constructor(options: PreloaderOptions) {
     this.onEnter = options.onEnter;
@@ -35,8 +36,14 @@ export class Preloader {
     this.silentBtn = silent;
     this.progressFill = this.root.querySelector<HTMLElement>('.preloader-progress-fill');
 
-    this.handleSoundClickBound = () => this.enter(true);
-    this.handleSilentClickBound = () => this.enter(false);
+    this.handleSoundClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.enter(true);
+    };
+    this.handleSilentClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.enter(false);
+    };
 
     this.soundBtn.addEventListener('click', this.handleSoundClickBound);
     this.silentBtn.addEventListener('click', this.handleSilentClickBound);
@@ -60,15 +67,16 @@ export class Preloader {
       return;
     }
     this.isEntered = true;
+    this.root.style.pointerEvents = 'none';
     this.root.classList.add('is-dismissed');
     this.root.setAttribute('aria-hidden', 'true');
     this.onEnter(withSound);
 
-    window.setTimeout(() => {
+    this.hideTimer = window.setTimeout(() => {
       if (!this.isDisposed) {
         this.root.hidden = true;
       }
-    }, 520);
+    }, 650);
   }
 
   public dispose(): void {
@@ -76,6 +84,10 @@ export class Preloader {
       return;
     }
     this.isDisposed = true;
+    if (this.hideTimer !== null) {
+      window.clearTimeout(this.hideTimer);
+      this.hideTimer = null;
+    }
     this.soundBtn.removeEventListener('click', this.handleSoundClickBound);
     this.silentBtn.removeEventListener('click', this.handleSilentClickBound);
   }
@@ -86,24 +98,36 @@ export class Preloader {
     overlay.className = 'preloader-gate';
     overlay.setAttribute('aria-label', 'ITIHASA Entry Gate');
     overlay.innerHTML = `
-      <div class="preloader-card">
-        <p class="preloader-eyebrow">MONOGRAPH &amp; SPATIAL GALLERY · I–V</p>
+      <div class="preloader-scrim" aria-hidden="true"></div>
+      <header class="preloader-topbar">
+        <span class="preloader-era-span">2600 BCE — PRESENT</span>
+        <span class="preloader-folio-tag">SPATIAL MONOGRAPH · I–V</span>
+      </header>
+      <div class="preloader-center">
+        <p class="preloader-kicker">ARCHITECTURAL &amp; MATERIAL ARCHIVE</p>
         <h1 class="preloader-title">ITIHASA</h1>
         <p class="preloader-subtitle">
           Five Millennia of Indian Architecture, Science &amp; Material Memory
         </p>
+        <div class="preloader-actions">
+          <button type="button" class="preloader-enter-btn" data-enter="sound" data-cursor="OPEN">
+            <span class="preloader-enter-label">ENTER WITH SOUND</span>
+          </button>
+          <div class="preloader-sound-row">
+            <button type="button" class="preloader-silent-btn" data-enter="silent" data-cursor="OPEN">
+              ENTER SILENT
+            </button>
+            <span class="preloader-sound-divider" aria-hidden="true">·</span>
+            <span class="preloader-sound-note">Sound on / Sound off</span>
+          </div>
+        </div>
+      </div>
+      <footer class="preloader-footer">
         <div class="preloader-progress-track" aria-hidden="true">
           <div class="preloader-progress-fill"></div>
         </div>
-        <div class="preloader-actions">
-          <button type="button" class="preloader-btn preloader-btn-primary" data-enter="sound" data-cursor="OPEN">
-            ENTER WITH SOUND
-          </button>
-          <button type="button" class="preloader-btn preloader-btn-secondary" data-enter="silent" data-cursor="OPEN">
-            ENTER SILENT
-          </button>
-        </div>
-      </div>
+        <span class="preloader-scroll-hint">INDUS VALLEY · GUPTA · MUGHAL · SWARAJ · REPUBLIC</span>
+      </footer>
     `;
     return overlay;
   }

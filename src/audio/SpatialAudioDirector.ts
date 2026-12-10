@@ -99,34 +99,39 @@ export class SpatialAudioDirector {
 
     this.removeGestureListeners();
 
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext;
-      if (!AudioCtx) {
-        return;
+    try {
+      if (!this.ctx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (!AudioCtx) {
+          this.setState('muted');
+          return;
+        }
+
+        this.ctx = new AudioCtx();
+        this.setupMasterGraph(this.ctx);
+        this.noiseBuffer = this.createNoiseBuffer(this.ctx, 3);
+        this.buildAllChambers(this.ctx);
+        void this.loadOptionalStems();
       }
 
-      this.ctx = new AudioCtx();
-      this.setupMasterGraph(this.ctx);
-      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 3);
-      this.buildAllChambers(this.ctx);
-      void this.loadOptionalStems();
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume();
+      }
+
+      const silent = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      const src = this.ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(this.ctx.destination);
+      src.start(0);
+
+      this.applyMasterGain();
+      this.setState(this.isMuted ? 'muted' : 'unlocked');
+    } catch {
+      this.setState('muted');
     }
-
-    if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
-    }
-
-    const silent = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
-    const src = this.ctx.createBufferSource();
-    src.buffer = silent;
-    src.connect(this.ctx.destination);
-    src.start(0);
-
-    this.applyMasterGain();
-    this.setState(this.isMuted ? 'muted' : 'unlocked');
   }
 
   public setMuted(muted: boolean): void {
@@ -135,10 +140,15 @@ export class SpatialAudioDirector {
       return;
     }
     if (this.ctx) {
+      if (!muted && this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
       this.applyMasterGain();
       this.setState(muted ? 'muted' : 'unlocked');
     } else if (!muted) {
       void this.unlock();
+    } else {
+      this.setState('muted');
     }
   }
 

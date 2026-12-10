@@ -125,7 +125,8 @@ export class EditorialOverlay {
         'aria-label',
         `Inspect ${epoch.artifact.name} from ${epoch.title}`
       );
-      inspectBtn.addEventListener('click', () => {
+      inspectBtn.addEventListener('click', (event: Event) => {
+        event.stopPropagation();
         this.onInspectRequest(epoch.artifact.id);
       });
 

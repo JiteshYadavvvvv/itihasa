@@ -71,7 +71,6 @@ export class CustomCursor {
       return;
     }
 
-    document.documentElement.classList.add('has-custom-cursor');
     document.body.appendChild(this.root);
 
     window.addEventListener('pointermove', this.handlePointerMoveBound, { passive: true });
@@ -138,6 +137,7 @@ export class CustomCursor {
       this.prevTargetX = this.targetX;
       this.prevTargetY = this.targetY;
       this.root.classList.add('is-visible');
+      document.documentElement.classList.add('has-custom-cursor');
     }
 
     const interactiveEl = this.findInteractiveTarget(event.target);
@@ -165,6 +165,7 @@ export class CustomCursor {
   private handlePointerLeave(): void {
     this.isVisible = false;
     this.root.classList.remove('is-visible');
+    document.documentElement.classList.remove('has-custom-cursor');
   }
 
   private findInteractiveTarget(target: EventTarget | null): HTMLElement | null {

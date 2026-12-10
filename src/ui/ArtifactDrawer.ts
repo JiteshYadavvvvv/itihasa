@@ -18,7 +18,7 @@ export class ArtifactDrawer {
 
   private lastFocusedElement: HTMLElement | null = null;
   private isDisposed = false;
-  private readonly handleExitClickBound: () => void;
+  private readonly handleExitClickBound: (event: Event) => void;
 
   constructor(options: ArtifactDrawerOptions) {
     this.onClose = options.onClose;
@@ -34,7 +34,10 @@ export class ArtifactDrawer {
     const exit = document.getElementById('artifact-exit');
     this.exitBtn = exit instanceof HTMLButtonElement ? exit : null;
 
-    this.handleExitClickBound = () => this.onClose();
+    this.handleExitClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.onClose();
+    };
     this.exitBtn?.addEventListener('click', this.handleExitClickBound);
   }
 
@@ -76,7 +79,9 @@ export class ArtifactDrawer {
     }
 
     this.panel.hidden = false;
-    this.panel.classList.add('is-open');
+    window.requestAnimationFrame(() => {
+      this.panel?.classList.add('is-open');
+    });
     this.exitBtn?.focus();
   }
 
