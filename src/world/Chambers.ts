@@ -260,40 +260,68 @@ export class Chambers {
   }
 
   private buildCorridorSpine(): void {
-    const totalLength = EPOCHS.length * 30;
-    const floorGeo = this.track(new THREE.PlaneGeometry(34, totalLength));
+    const totalLength = EPOCHS.length * 32;
+    const centerZ = -totalLength * 0.42;
+    const floorGeo = this.track(new THREE.PlaneGeometry(36, totalLength));
     const floorMat = this.createPlasterMaterial(0xeae4d7, 0.92);
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, -totalLength * 0.42);
+    floor.position.set(0, 0, centerZ);
     floor.receiveShadow = true;
     this.root.add(floor);
+
+    const wainscotMat = this.createPlasterMaterial(0xe2dacb, 0.88);
+    const wallGeo = this.track(new THREE.BoxGeometry(0.65, 5.8, totalLength));
+    for (const side of [-7.4, 7.4]) {
+      const wall = new THREE.Mesh(wallGeo, wainscotMat);
+      wall.position.set(side, 2.9, centerZ);
+      wall.receiveShadow = true;
+      this.root.add(wall);
+    }
+
+    const pilasterMat = this.createPlasterMaterial(0xd8cfbe, 0.86);
+    const pilasterGeo = this.track(new THREE.BoxGeometry(0.45, 5.8, 0.55));
+    const beamGeo = this.track(new THREE.BoxGeometry(15.2, 0.36, 0.45));
+    for (let z = 10; z >= -122; z -= 6.5) {
+      for (const side of [-6.9, 6.9]) {
+        const pilaster = new THREE.Mesh(pilasterGeo, pilasterMat);
+        pilaster.position.set(side, 2.9, z);
+        pilaster.castShadow = true;
+        pilaster.receiveShadow = true;
+        this.root.add(pilaster);
+      }
+
+      const beam = new THREE.Mesh(beamGeo, pilasterMat);
+      beam.position.set(0, 5.85, z);
+      beam.castShadow = true;
+      this.root.add(beam);
+    }
 
     const inlayGeo = this.track(new THREE.BoxGeometry(0.06, 0.01, totalLength));
     const inlayMat = this.createPlasterMaterial(0xb84a27, 0.84);
     for (const xOffset of [-3.4, 3.4]) {
       const inlay = new THREE.Mesh(inlayGeo, inlayMat);
-      inlay.position.set(xOffset, 0.005, -totalLength * 0.42);
+      inlay.position.set(xOffset, 0.005, centerZ);
       inlay.receiveShadow = true;
       this.root.add(inlay);
     }
   }
 
   private buildDustMotes(maxDpr: number): void {
-    const count = 280;
+    const count = 240;
     const positions = new Float32Array(count * 3);
     const scales = new Float32Array(count);
     const phases = new Float32Array(count);
     const speeds = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 12;
-      positions[i * 3 + 1] = Math.random() * 5.2 + 0.3;
+      positions[i * 3] = (Math.random() - 0.5) * 11;
+      positions[i * 3 + 1] = Math.random() * 5.0 + 0.35;
       positions[i * 3 + 2] = 8 - Math.random() * 124;
 
-      scales[i] = 0.45 + Math.random() * 0.85;
+      scales[i] = 0.4 + Math.random() * 0.8;
       phases[i] = Math.random() * Math.PI * 2;
-      speeds[i] = 0.22 + Math.random() * 0.42;
+      speeds[i] = 0.2 + Math.random() * 0.38;
     }
 
     const geometry = this.track(new THREE.BufferGeometry());
@@ -416,7 +444,7 @@ export class Chambers {
     chamberGroup.name = `chamber-${epoch.id}`;
     chamberGroup.position.set(0, 0, epoch.chamberZ);
 
-    const galleryWash = new THREE.PointLight(0xfff5e4, 8, 22, 1.5);
+    const galleryWash = new THREE.PointLight(0xfff4e0, 9, 24, 1.5);
     galleryWash.position.set(-2.5, 4.8, 2.2);
     chamberGroup.add(galleryWash);
 
@@ -434,8 +462,8 @@ export class Chambers {
     this.buildVisualReelDisplay(
       chamberGroup,
       epoch,
-      isEven ? 3.35 : -3.35,
-      1.7,
+      isEven ? 3.55 : -3.55,
+      1.75,
       isEven ? -0.42 : 0.42
     );
 
@@ -524,6 +552,33 @@ export class Chambers {
       wall.castShadow = true;
       wall.receiveShadow = true;
       group.add(wall);
+    }
+
+    const rearWall = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(9.6, 3.4, 0.65)),
+      stoneMat
+    );
+    rearWall.position.set(0, 1.7, -5.85);
+    rearWall.castShadow = true;
+    rearWall.receiveShadow = true;
+    group.add(rearWall);
+
+    const buttressGeo = this.track(new THREE.BoxGeometry(0.85, 3.7, 0.95));
+    for (const bx of [-3.1, -1.05, 1.05, 3.1]) {
+      const buttress = new THREE.Mesh(buttressGeo, plasterMat);
+      buttress.position.set(bx, 1.85, -5.45);
+      buttress.castShadow = true;
+      buttress.receiveShadow = true;
+      group.add(buttress);
+    }
+
+    const fgPierGeo = this.track(new THREE.BoxGeometry(0.75, 1.6, 0.75));
+    for (const fx of [-3.4, 3.4]) {
+      const pier = new THREE.Mesh(fgPierGeo, terracottaMat);
+      pier.position.set(fx, 0.8, 2.75);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      group.add(pier);
     }
 
     const waterGeo = this.track(new THREE.PlaneGeometry(4.4, 3.8, 44, 44));
@@ -681,6 +736,17 @@ export class Chambers {
       group.add(lintel);
     }
 
+    const apsePanelGeo = this.track(new THREE.BoxGeometry(2.6, 4.4, 0.48));
+    for (let idx = -1; idx <= 1; idx++) {
+      const panel = new THREE.Mesh(apsePanelGeo, carvedMat);
+      const angle = idx * 0.32;
+      panel.position.set(Math.sin(angle) * 2.55, 2.2, -5.7 + Math.abs(idx) * 0.55);
+      panel.rotation.y = -angle;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      group.add(panel);
+    }
+
     const plinth = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.3, 0.86, 1.3)),
       stoneMat
@@ -780,6 +846,23 @@ export class Chambers {
       archWall.receiveShadow = true;
       group.add(archWall);
     }
+
+    const pishtaqBack = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(7.2, 4.6, 0.45)),
+      plasterMat
+    );
+    pishtaqBack.position.set(0, 2.3, -5.85);
+    pishtaqBack.receiveShadow = true;
+    group.add(pishtaqBack);
+
+    const medallion = new THREE.Mesh(
+      this.track(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 8)),
+      terracottaMat
+    );
+    medallion.rotation.x = Math.PI / 2;
+    medallion.position.set(0, 3.05, -5.6);
+    medallion.castShadow = true;
+    group.add(medallion);
 
     const barGeoV = this.track(new THREE.BoxGeometry(0.06, 3.2, 0.08));
     const barGeoH = this.track(new THREE.BoxGeometry(0.08, 0.06, 3.6));
@@ -901,6 +984,30 @@ export class Chambers {
         group.add(colBase, col, colCap);
       }
     }
+
+    const balustrade = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(8.8, 1.1, 0.48)),
+      stoneMat
+    );
+    balustrade.position.set(0, 0.55, -5.6);
+    balustrade.castShadow = true;
+    balustrade.receiveShadow = true;
+    group.add(balustrade);
+
+    const balusterGeo = this.track(new THREE.CylinderGeometry(0.09, 0.11, 1.15, 12));
+    for (let bx = -3.6; bx <= 3.6; bx += 0.9) {
+      const baluster = new THREE.Mesh(balusterGeo, plasterMat);
+      baluster.position.set(bx, 1.65, -5.6);
+      baluster.castShadow = true;
+      group.add(baluster);
+    }
+    const handrail = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(8.8, 0.18, 0.56)),
+      stoneMat
+    );
+    handrail.position.set(0, 2.28, -5.6);
+    handrail.castShadow = true;
+    group.add(handrail);
 
     const bannerGeo = this.track(new THREE.PlaneGeometry(1.02, 3.5, 12, 24));
     for (let i = 0; i < 4; i++) {
@@ -1089,6 +1196,23 @@ export class Chambers {
       louver.rotation.x = 0.28;
       louver.castShadow = true;
       group.add(louver);
+    }
+
+    const screenFrame = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(9.6, 4.6, 0.42)),
+      plasterMat
+    );
+    screenFrame.position.set(0, 2.3, -5.85);
+    screenFrame.receiveShadow = true;
+    group.add(screenFrame);
+
+    const finGeo = this.track(new THREE.BoxGeometry(0.24, 4.6, 0.95));
+    for (let fx = -3.8; fx <= 3.8; fx += 1.52) {
+      const fin = new THREE.Mesh(finGeo, concreteMat);
+      fin.position.set(fx, 2.3, -5.35);
+      fin.castShadow = true;
+      fin.receiveShadow = true;
+      group.add(fin);
     }
 
     const plinth = new THREE.Mesh(

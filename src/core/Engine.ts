@@ -66,7 +66,7 @@ export class Engine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(groundColor);
-    this.scene.fog = new THREE.FogExp2(groundColor, 0.016);
+    this.scene.fog = new THREE.FogExp2(groundColor, 0.019);
 
     this.camera = new THREE.PerspectiveCamera(
       options.fov ?? 40,
@@ -74,13 +74,13 @@ export class Engine {
       options.near ?? 0.1,
       options.far ?? 180
     );
-    this.camera.position.set(0, 1.8, 9);
+    this.camera.position.set(0.4, 2.25, 9.4);
 
-    this.fillLight = new THREE.HemisphereLight(0xfdfaf3, 0xd8cfbe, 1.35);
+    this.fillLight = new THREE.HemisphereLight(0xfdfaf3, 0xd8cfbe, 1.3);
     this.scene.add(this.fillLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff6e6, 1.85);
-    this.sunLight.position.set(8, 14, 10);
+    this.sunLight = new THREE.DirectionalLight(0xfff5e4, 1.95);
+    this.sunLight.position.set(9, 13, 10);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;

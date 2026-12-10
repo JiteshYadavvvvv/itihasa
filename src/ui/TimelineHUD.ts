@@ -35,13 +35,19 @@ export class TimelineHUD {
 
   private readonly eyebrowEl: HTMLElement | null;
   private readonly yearEl: HTMLElement | null;
+  private readonly progressFillEl: HTMLElement | null;
+  private readonly counterEl: HTMLElement | null;
   private readonly audioBtn: HTMLButtonElement | null;
+  private readonly prevBtn: HTMLButtonElement | null;
+  private readonly nextBtn: HTMLButtonElement | null;
   private readonly numeralButtons = new Map<EpochId, HTMLButtonElement>();
 
   private activeEpochIndex = 0;
   private isDisposed = false;
 
   private readonly handleAudioClickBound: (event: Event) => void;
+  private readonly handlePrevClickBound: (event: Event) => void;
+  private readonly handleNextClickBound: (event: Event) => void;
   private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
 
   constructor(options: TimelineHUDOptions) {
@@ -52,9 +58,17 @@ export class TimelineHUD {
 
     this.eyebrowEl = document.getElementById('epoch-eyebrow');
     this.yearEl = document.getElementById('year-readout');
+    this.progressFillEl = document.getElementById('hud-progress-fill');
+    this.counterEl = document.getElementById('era-counter');
 
     const audio = document.getElementById('audio-toggle');
     this.audioBtn = audio instanceof HTMLButtonElement ? audio : null;
+
+    const prev = document.getElementById('era-prev');
+    this.prevBtn = prev instanceof HTMLButtonElement ? prev : null;
+
+    const next = document.getElementById('era-next');
+    this.nextBtn = next instanceof HTMLButtonElement ? next : null;
 
     this.buildRomanNumeralRail();
 
@@ -62,16 +76,27 @@ export class TimelineHUD {
       event.stopPropagation();
       this.onToggleAudio();
     };
+    this.handlePrevClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.stepEra(-1);
+    };
+    this.handleNextClickBound = (event: Event) => {
+      event.stopPropagation();
+      this.stepEra(1);
+    };
     this.handleKeyDownBound = this.handleKeyDown.bind(this);
 
     this.audioBtn?.addEventListener('click', this.handleAudioClickBound);
+    this.prevBtn?.addEventListener('click', this.handlePrevClickBound);
+    this.nextBtn?.addEventListener('click', this.handleNextClickBound);
     window.addEventListener('keydown', this.handleKeyDownBound);
 
     this.updateProgress(0);
   }
 
   public updateProgress(progress: number): void {
-    const epoch = getEpochAtProgress(progress);
+    const clamped = Math.min(Math.max(progress, 0), 1);
+    const epoch = getEpochAtProgress(clamped);
     const idx = this.epochs.indexOf(epoch);
     if (idx !== -1) {
       this.activeEpochIndex = idx;
@@ -81,7 +106,19 @@ export class TimelineHUD {
       this.eyebrowEl.textContent = `EPOCH ${epoch.numeral} · ${epoch.era}`;
     }
     if (this.yearEl) {
-      this.yearEl.textContent = formatHistoricalYear(progress);
+      this.yearEl.textContent = formatHistoricalYear(clamped);
+    }
+    if (this.progressFillEl) {
+      this.progressFillEl.style.transform = `scaleX(${clamped})`;
+    }
+    if (this.counterEl) {
+      this.counterEl.textContent = `${String(this.activeEpochIndex + 1).padStart(2, '0')} / ${String(this.epochs.length).padStart(2, '0')}`;
+    }
+    if (this.prevBtn) {
+      this.prevBtn.disabled = this.activeEpochIndex <= 0;
+    }
+    if (this.nextBtn) {
+      this.nextBtn.disabled = this.activeEpochIndex >= this.epochs.length - 1;
     }
 
     for (const [id, btn] of this.numeralButtons) {
@@ -111,8 +148,21 @@ export class TimelineHUD {
     }
     this.isDisposed = true;
     this.audioBtn?.removeEventListener('click', this.handleAudioClickBound);
+    this.prevBtn?.removeEventListener('click', this.handlePrevClickBound);
+    this.nextBtn?.removeEventListener('click', this.handleNextClickBound);
     window.removeEventListener('keydown', this.handleKeyDownBound);
     this.numeralButtons.clear();
+  }
+
+  private stepEra(delta: -1 | 1): void {
+    const targetIdx = Math.min(
+      Math.max(this.activeEpochIndex + delta, 0),
+      this.epochs.length - 1
+    );
+    const targetEpoch = this.epochs[targetIdx];
+    if (targetEpoch && targetIdx !== this.activeEpochIndex) {
+      this.onSelectEpoch(targetEpoch.id);
+    }
   }
 
   private buildRomanNumeralRail(): void {
@@ -170,23 +220,15 @@ export class TimelineHUD {
       return;
     }
 
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
       event.preventDefault();
-      const nextIdx = Math.min(this.activeEpochIndex + 1, this.epochs.length - 1);
-      const nextEpoch = this.epochs[nextIdx];
-      if (nextEpoch) {
-        this.onSelectEpoch(nextEpoch.id);
-      }
+      this.stepEra(1);
       return;
     }
 
-    if (event.key === 'ArrowUp') {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      const prevIdx = Math.max(this.activeEpochIndex - 1, 0);
-      const prevEpoch = this.epochs[prevIdx];
-      if (prevEpoch) {
-        this.onSelectEpoch(prevEpoch.id);
-      }
+      this.stepEra(-1);
     }
   }
 }

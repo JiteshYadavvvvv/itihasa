@@ -59,6 +59,7 @@ function bootstrap(): void {
     }
     chambers?.setActiveArtifact(spec.id);
     scrollManager?.stop();
+    uiOverlay?.classList.add('is-inspecting');
     artifactDrawer.open(spec, epoch);
     editorialOverlay.announceInspection(spec);
   };
@@ -71,6 +72,7 @@ function bootstrap(): void {
     splineCamera?.exitInspection();
     chambers?.setActiveArtifact(null);
     scrollManager?.start();
+    uiOverlay?.classList.remove('is-inspecting');
     artifactDrawer.close();
     editorialOverlay.announceInspection(null);
   };
@@ -166,6 +168,7 @@ function bootstrap(): void {
   const unsubscribeA11y = accessibility.onChange((reduced) => {
     splineCamera?.setReducedMotion(reduced);
     scrollManager?.setReducedMotion(reduced);
+    editorialOverlay.setReducedMotion(reduced);
   });
 
   timelineHud.updateProgress(0);

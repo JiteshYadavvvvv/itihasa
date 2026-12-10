@@ -25,19 +25,19 @@ function buildDefaultPositionPoints(epochs: readonly EpochSpec[]): THREE.Vector3
   const points: THREE.Vector3[] = [];
   const first = epochs[0];
   if (first) {
-    points.push(new THREE.Vector3(0, 2.35, first.chamberZ + 9.5));
+    points.push(new THREE.Vector3(0.4, 2.25, first.chamberZ + 9.4));
   }
 
   epochs.forEach((epoch, idx) => {
-    const swayX = idx % 2 === 0 ? -1.15 : 1.15;
-    const heightY = 1.9 + (idx % 3) * 0.25;
-    points.push(new THREE.Vector3(swayX * 0.45, heightY + 0.15, epoch.chamberZ + 4.8));
-    points.push(new THREE.Vector3(swayX, heightY, epoch.chamberZ + 2.2));
+    const swayX = idx % 2 === 0 ? 0.85 : 1.35;
+    const heightY = 1.95 + (idx % 3) * 0.22;
+    points.push(new THREE.Vector3(swayX * 0.5, heightY + 0.12, epoch.chamberZ + 5.2));
+    points.push(new THREE.Vector3(swayX, heightY, epoch.chamberZ + 2.1));
   });
 
   const last = epochs[epochs.length - 1];
   if (last) {
-    points.push(new THREE.Vector3(0, 2.5, last.chamberZ - 2.6));
+    points.push(new THREE.Vector3(0.35, 2.4, last.chamberZ - 2.4));
   }
 
   return points;
@@ -47,18 +47,18 @@ function buildDefaultLookAtPoints(epochs: readonly EpochSpec[]): THREE.Vector3[]
   const points: THREE.Vector3[] = [];
   const first = epochs[0];
   if (first) {
-    points.push(new THREE.Vector3(0, 1.5, first.chamberZ));
+    points.push(new THREE.Vector3(-0.35, 1.5, first.chamberZ));
   }
 
   epochs.forEach((epoch) => {
     const [, ay, az] = epoch.artifact.localPosition;
-    points.push(new THREE.Vector3(0, ay, epoch.chamberZ + az));
-    points.push(new THREE.Vector3(0, ay + 0.05, epoch.chamberZ + az - 2.4));
+    points.push(new THREE.Vector3(-0.4, ay, epoch.chamberZ + az));
+    points.push(new THREE.Vector3(-0.32, ay + 0.06, epoch.chamberZ + az - 2.6));
   });
 
   const last = epochs[epochs.length - 1];
   if (last) {
-    points.push(new THREE.Vector3(0, 2.1, last.chamberZ - 9));
+    points.push(new THREE.Vector3(-0.2, 2.0, last.chamberZ - 9));
   }
 
   return points;
@@ -69,6 +69,8 @@ export class SplineCamera {
   public readonly positionCurve: THREE.CatmullRomCurve3;
   public readonly lookAtCurve: THREE.CatmullRomCurve3;
 
+  private readonly baseFov: number;
+  private readonly inspectFov: number;
   private readonly progressDamping: number;
   private readonly transformDamping: number;
   private readonly takeoverDamping: number;
@@ -99,10 +101,12 @@ export class SplineCamera {
 
   constructor(options: SplineCameraOptions) {
     this.camera = options.camera;
-    this.progressDamping = options.progressDamping ?? 6.5;
-    this.transformDamping = options.transformDamping ?? 8.0;
-    this.takeoverDamping = options.takeoverDamping ?? 5.5;
-    this.parallaxStrength = options.parallaxStrength ?? { x: 0.55, y: 0.32 };
+    this.baseFov = options.camera.fov;
+    this.inspectFov = Math.max(28, this.baseFov - 6);
+    this.progressDamping = options.progressDamping ?? 5.6;
+    this.transformDamping = options.transformDamping ?? 7.2;
+    this.takeoverDamping = options.takeoverDamping ?? 5.0;
+    this.parallaxStrength = options.parallaxStrength ?? { x: 0.48, y: 0.28 };
 
     const posPoints = options.positionPoints ?? buildDefaultPositionPoints(EPOCHS);
     const lookPoints = options.lookAtPoints ?? buildDefaultLookAtPoints(EPOCHS);
@@ -155,12 +159,12 @@ export class SplineCamera {
     worldPosition: THREE.Vector3
   ): void {
     const cameraPosition = new THREE.Vector3(
-      worldPosition.x + artifact.inspectOffset[0],
+      worldPosition.x + artifact.inspectOffset[0] + 0.35,
       worldPosition.y + artifact.inspectOffset[1],
       worldPosition.z + artifact.inspectOffset[2]
     );
     const lookAt = new THREE.Vector3(
-      worldPosition.x + artifact.inspectLookOffset[0],
+      worldPosition.x + artifact.inspectLookOffset[0] + 0.36,
       worldPosition.y + artifact.inspectLookOffset[1],
       worldPosition.z + artifact.inspectLookOffset[2]
     );
@@ -205,7 +209,7 @@ export class SplineCamera {
       .normalize();
     this.rightScratch.crossVectors(this.forwardScratch, this.upScratch).normalize();
 
-    const parallaxFade = this.reducedMotion ? 0 : 1 - this.takeoverWeight * 0.75;
+    const parallaxFade = this.reducedMotion ? 0 : 1 - this.takeoverWeight * 0.78;
     const offsetX = this.pointerSmoothed.x * this.parallaxStrength.x * parallaxFade;
     const offsetY = this.pointerSmoothed.y * this.parallaxStrength.y * parallaxFade;
 
@@ -216,8 +220,8 @@ export class SplineCamera {
 
     if (this.inspectionTarget) {
       const inspectScale = this.reducedMotion ? 0 : 1;
-      const inspectParallaxX = this.pointerSmoothed.x * 0.16 * inspectScale;
-      const inspectParallaxY = this.pointerSmoothed.y * 0.1 * inspectScale;
+      const inspectParallaxX = this.pointerSmoothed.x * 0.14 * inspectScale;
+      const inspectParallaxY = this.pointerSmoothed.y * 0.08 * inspectScale;
 
       this.desiredPosScratch
         .copy(this.splinePosScratch)
@@ -235,6 +239,16 @@ export class SplineCamera {
 
     this.currentPosition.lerp(this.desiredPosScratch, tAlpha);
     this.currentLookAt.lerp(this.desiredLookScratch, tAlpha);
+
+    const desiredFov = THREE.MathUtils.lerp(
+      this.baseFov,
+      this.inspectFov,
+      this.takeoverWeight
+    );
+    if (Math.abs(this.camera.fov - desiredFov) > 0.01) {
+      this.camera.fov = desiredFov;
+      this.camera.updateProjectionMatrix();
+    }
 
     this.camera.position.copy(this.currentPosition);
     this.camera.lookAt(this.currentLookAt);
@@ -255,4 +269,3 @@ export class SplineCamera {
     this.pointerTarget.y = -((event.clientY / h) * 2 - 1);
   }
 }
-

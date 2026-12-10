@@ -117,9 +117,35 @@
               SOUND · OFF
             </button>
           </div>
+
+          <div class="hud-progress-track" aria-hidden="true">
+            <div id="hud-progress-fill" class="hud-progress-fill"></div>
+          </div>
         </header>
 
         <nav id="timeline-rail" class="timeline-rail" aria-label="Historical Epochs"></nav>
+
+        <nav class="era-stepper" aria-label="Era Stepper">
+          <button
+            id="era-prev"
+            class="era-step-btn"
+            type="button"
+            data-cursor="SCROLL"
+            aria-label="Previous Era"
+          >
+            ← PREV
+          </button>
+          <span id="era-counter" class="era-step-counter">01 / 05</span>
+          <button
+            id="era-next"
+            class="era-step-btn"
+            type="button"
+            data-cursor="SCROLL"
+            aria-label="Next Era"
+          >
+            NEXT →
+          </button>
+        </nav>
 
         <aside id="artifact-panel" class="artifact-panel" hidden aria-live="polite">
           <p id="artifact-epoch" class="artifact-epoch"></p>
