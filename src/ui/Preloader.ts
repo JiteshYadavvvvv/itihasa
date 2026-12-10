@@ -1,19 +1,26 @@
 export interface PreloaderOptions {
   onEnter: (withSound: boolean) => void;
+  reducedMotion?: boolean;
 }
 
 export class Preloader {
   private readonly root: HTMLElement;
-  private readonly soundBtn: HTMLButtonElement;
-  private readonly silentBtn: HTMLButtonElement;
+  private readonly enterBtn: HTMLButtonElement;
+  private readonly soundOnBtn: HTMLButtonElement | null;
+  private readonly soundOffBtn: HTMLButtonElement | null;
+  private readonly counterEl: HTMLElement | null;
   private readonly progressFill: HTMLElement | null;
   private readonly onEnter: (withSound: boolean) => void;
+
+  private soundEnabled = true;
   private isEntered = false;
   private isDisposed = false;
   private hideTimer: number | null = null;
+  private progressRafId: number | null = null;
 
-  private readonly handleSoundClickBound: (event: Event) => void;
-  private readonly handleSilentClickBound: (event: Event) => void;
+  private readonly handleEnterClickBound: (event: Event) => void;
+  private readonly handleSoundOnBound: (event: Event) => void;
+  private readonly handleSoundOffBound: (event: Event) => void;
 
   constructor(options: PreloaderOptions) {
     this.onEnter = options.onEnter;
@@ -26,39 +33,57 @@ export class Preloader {
       document.body.appendChild(this.root);
     }
 
-    const sound = this.root.querySelector<HTMLButtonElement>('[data-enter="sound"]');
-    const silent = this.root.querySelector<HTMLButtonElement>('[data-enter="silent"]');
-    if (!sound || !silent) {
-      throw new Error('ITIHASA: Preloader entry buttons not found.');
+    const enter = this.root.querySelector<HTMLButtonElement>('[data-enter="primary"]');
+    if (!enter) {
+      throw new Error('ITIHASA: Preloader ENTER button not found.');
     }
 
-    this.soundBtn = sound;
-    this.silentBtn = silent;
+    this.enterBtn = enter;
+    this.soundOnBtn = this.root.querySelector<HTMLButtonElement>('[data-sound="on"]');
+    this.soundOffBtn = this.root.querySelector<HTMLButtonElement>('[data-sound="off"]');
+    this.counterEl = this.root.querySelector<HTMLElement>('.preloader-counter');
     this.progressFill = this.root.querySelector<HTMLElement>('.preloader-progress-fill');
 
-    this.handleSoundClickBound = (event: Event) => {
+    this.handleEnterClickBound = (event: Event) => {
       event.stopPropagation();
-      this.enter(true);
+      this.enter(this.soundEnabled);
     };
-    this.handleSilentClickBound = (event: Event) => {
+    this.handleSoundOnBound = (event: Event) => {
       event.stopPropagation();
-      this.enter(false);
+      this.setSoundEnabled(true);
+    };
+    this.handleSoundOffBound = (event: Event) => {
+      event.stopPropagation();
+      this.setSoundEnabled(false);
     };
 
-    this.soundBtn.addEventListener('click', this.handleSoundClickBound);
-    this.silentBtn.addEventListener('click', this.handleSilentClickBound);
+    this.enterBtn.addEventListener('click', this.handleEnterClickBound);
+    this.soundOnBtn?.addEventListener('click', this.handleSoundOnBound);
+    this.soundOffBtn?.addEventListener('click', this.handleSoundOffBound);
 
-    this.setProgress(1);
+    this.setSoundEnabled(true);
+    this.animateLoadProgress(options.reducedMotion ?? false);
   }
 
   public get entered(): boolean {
     return this.isEntered;
   }
 
+  public setSoundEnabled(enabled: boolean): void {
+    this.soundEnabled = enabled;
+    this.soundOnBtn?.classList.toggle('is-selected', enabled);
+    this.soundOffBtn?.classList.toggle('is-selected', !enabled);
+    this.soundOnBtn?.setAttribute('aria-pressed', String(enabled));
+    this.soundOffBtn?.setAttribute('aria-pressed', String(!enabled));
+  }
+
   public setProgress(normalized: number): void {
+    const clamped = Math.min(Math.max(normalized, 0), 1);
     if (this.progressFill) {
-      const clamped = Math.min(Math.max(normalized, 0), 1);
       this.progressFill.style.transform = `scaleX(${clamped})`;
+    }
+    if (this.counterEl) {
+      this.counterEl.textContent = String(Math.round(clamped * 100)).padStart(2, '0');
     }
   }
 
@@ -76,7 +101,7 @@ export class Preloader {
       if (!this.isDisposed) {
         this.root.hidden = true;
       }
-    }, 650);
+    }, 680);
   }
 
   public dispose(): void {
@@ -88,8 +113,42 @@ export class Preloader {
       window.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
-    this.soundBtn.removeEventListener('click', this.handleSoundClickBound);
-    this.silentBtn.removeEventListener('click', this.handleSilentClickBound);
+    if (this.progressRafId !== null) {
+      window.cancelAnimationFrame(this.progressRafId);
+      this.progressRafId = null;
+    }
+    this.enterBtn.removeEventListener('click', this.handleEnterClickBound);
+    this.soundOnBtn?.removeEventListener('click', this.handleSoundOnBound);
+    this.soundOffBtn?.removeEventListener('click', this.handleSoundOffBound);
+  }
+
+  private animateLoadProgress(instant: boolean): void {
+    if (instant) {
+      this.setProgress(1);
+      this.root.classList.add('is-ready');
+      return;
+    }
+
+    const durationMs = 950;
+    const startTime = performance.now();
+
+    const step = (now: number): void => {
+      if (this.isDisposed) {
+        return;
+      }
+      const raw = Math.min((now - startTime) / durationMs, 1);
+      const eased = 1 - Math.pow(1 - raw, 3);
+      this.setProgress(eased);
+
+      if (raw < 1) {
+        this.progressRafId = window.requestAnimationFrame(step);
+      } else {
+        this.progressRafId = null;
+        this.root.classList.add('is-ready');
+      }
+    };
+
+    this.progressRafId = window.requestAnimationFrame(step);
   }
 
   private createDom(): HTMLElement {
@@ -101,24 +160,30 @@ export class Preloader {
       <div class="preloader-scrim" aria-hidden="true"></div>
       <header class="preloader-topbar">
         <span class="preloader-era-span">2600 BCE — PRESENT</span>
-        <span class="preloader-folio-tag">SPATIAL MONOGRAPH · I–V</span>
+        <span class="preloader-counter-wrap" aria-live="polite">
+          <span class="preloader-counter-label">ARCHIVE</span>
+          <span class="preloader-counter">00</span>
+        </span>
       </header>
       <div class="preloader-center">
-        <p class="preloader-kicker">ARCHITECTURAL &amp; MATERIAL ARCHIVE</p>
+        <p class="preloader-kicker">SPATIAL MONOGRAPH · FIVE ERAS</p>
         <h1 class="preloader-title">ITIHASA</h1>
         <p class="preloader-subtitle">
-          Five Millennia of Indian Architecture, Science &amp; Material Memory
+          Five Millennia of Indian Architecture, People &amp; Material Memory
         </p>
         <div class="preloader-actions">
-          <button type="button" class="preloader-enter-btn" data-enter="sound" data-cursor="OPEN">
-            <span class="preloader-enter-label">ENTER WITH SOUND</span>
+          <button type="button" class="preloader-enter-circle" data-enter="primary" data-cursor="OPEN">
+            <span class="preloader-enter-ring" aria-hidden="true"></span>
+            <span class="preloader-enter-label">ENTER</span>
           </button>
-          <div class="preloader-sound-row">
-            <button type="button" class="preloader-silent-btn" data-enter="silent" data-cursor="OPEN">
-              ENTER SILENT
+          <div class="preloader-sound-toggle" role="group" aria-label="Entry Sound Preference">
+            <button type="button" class="preloader-sound-btn is-selected" data-sound="on" data-cursor="OPEN" aria-pressed="true">
+              Sound on
             </button>
-            <span class="preloader-sound-divider" aria-hidden="true">·</span>
-            <span class="preloader-sound-note">Sound on / Sound off</span>
+            <span class="preloader-sound-divider" aria-hidden="true">/</span>
+            <button type="button" class="preloader-sound-btn" data-sound="off" data-cursor="OPEN" aria-pressed="false">
+              Sound off
+            </button>
           </div>
         </div>
       </div>

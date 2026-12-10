@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EPOCHS, type ArtifactSpec, type EpochId, type EpochSpec } from '../data/epochs';
 import { SHADERS } from '../shaders';
+import { HumanPresenceGroup } from './HumanPresence';
 import { VisualReelTexture } from './VisualReelTexture';
 
 export interface ArtifactHandle {
@@ -41,6 +42,7 @@ export class Chambers {
   private readonly disposables: Array<{ dispose(): void }> = [];
   private readonly raycaster = new THREE.Raycaster();
   private readonly plasterBump: THREE.Texture;
+  private readonly humanPresence: HumanPresenceGroup;
 
   private readonly dynamic: DynamicUpdaters = {
     waterMaterial: null,
@@ -68,6 +70,8 @@ export class Chambers {
     this.plasterBump.wrapS = THREE.RepeatWrapping;
     this.plasterBump.wrapT = THREE.RepeatWrapping;
     this.plasterBump.repeat.set(4, 4);
+
+    this.humanPresence = new HumanPresenceGroup(this.plasterBump);
 
     this.buildCorridorSpine();
     this.buildDustMotes(maxDpr);
@@ -216,6 +220,8 @@ export class Chambers {
       this.dynamic.aryabhataBus.rotation.y = elapsed * 0.18;
     }
 
+    this.humanPresence.update(elapsed, scrollVelocity);
+
     for (const [id, handle] of this.artifacts) {
       const isHovered = this.hoveredId === id;
       const isActive = this.activeId === id;
@@ -230,6 +236,7 @@ export class Chambers {
   }
 
   public dispose(): void {
+    this.humanPresence.dispose();
     for (const entry of this.dynamic.visualReels) {
       entry.reel.dispose();
     }
@@ -672,6 +679,26 @@ export class Chambers {
 
     this.dynamic.pashupatiSeal = sealGroup;
     this.registerArtifact(group, epoch, sealGroup, [1.6, 1.6, 1.2]);
+
+    this.humanPresence.addFigures(
+      group,
+      [
+        {
+          pose: 'waterBearer',
+          position: [2.75, 0.28, 0.55],
+          rotationY: -0.45,
+          scale: 0.94,
+          tint: 0x99826a,
+        },
+        {
+          pose: 'kneelingAttendant',
+          position: [-2.45, 0.28, -2.55],
+          rotationY: 0.52,
+          scale: 0.92,
+          tint: 0x87725d,
+        },
+      ]
+    );
   }
 
   private buildClassicalChamber(group: THREE.Group, epoch: EpochSpec): void {
@@ -806,6 +833,26 @@ export class Chambers {
     armillaryGroup.add(axisBar);
 
     this.registerArtifact(group, epoch, armillaryGroup, [1.8, 1.8, 1.8]);
+
+    this.humanPresence.addFigures(
+      group,
+      [
+        {
+          pose: 'seatedScholar',
+          position: [-2.3, 0, 0.85],
+          rotationY: 0.42,
+          scale: 0.98,
+          tint: 0x7e7466,
+        },
+        {
+          pose: 'seatedScholar',
+          position: [2.45, 0, -2.9],
+          rotationY: -0.48,
+          scale: 0.94,
+          tint: 0x8f8576,
+        },
+      ]
+    );
   }
 
   private buildMughalChamber(group: THREE.Group, epoch: EpochSpec): void {
@@ -955,6 +1002,26 @@ export class Chambers {
     astrolabeGroup.add(kursi);
 
     this.registerArtifact(group, epoch, astrolabeGroup, [1.7, 1.8, 1.2]);
+
+    this.humanPresence.addFigures(
+      group,
+      [
+        {
+          pose: 'courtierArchitect',
+          position: [-2.2, 0, 1.1],
+          rotationY: 0.36,
+          scale: 1.0,
+          tint: 0x7a6f62,
+        },
+        {
+          pose: 'courtierArchitect',
+          position: [2.35, 0, -2.45],
+          rotationY: -0.5,
+          scale: 0.95,
+          tint: 0x8c7e6e,
+        },
+      ]
+    );
   }
 
   private buildSwarajChamber(group: THREE.Group, epoch: EpochSpec): void {
@@ -1137,6 +1204,40 @@ export class Chambers {
     charkhaGroup.add(cord);
 
     this.registerArtifact(group, epoch, charkhaGroup, [2.0, 1.6, 1.1]);
+
+    this.humanPresence.addFigures(
+      group,
+      [
+        {
+          pose: 'marchingFigure',
+          position: [-2.65, 0, 2.15],
+          rotationY: 0.16,
+          scale: 0.96,
+          tint: 0x7a6a5b,
+        },
+        {
+          pose: 'marchingFigure',
+          position: [-2.25, 0, 0.65],
+          rotationY: 0.14,
+          scale: 0.98,
+          tint: 0x9b644e,
+        },
+        {
+          pose: 'marchingFigure',
+          position: [-1.95, 0, -0.85],
+          rotationY: 0.15,
+          scale: 0.95,
+          tint: 0x746557,
+        },
+        {
+          pose: 'marchingFigure',
+          position: [-2.35, 0, -2.35],
+          rotationY: 0.12,
+          scale: 0.94,
+          tint: 0x877766,
+        },
+      ]
+    );
   }
 
   private buildCosmosChamber(group: THREE.Group, epoch: EpochSpec): void {
@@ -1256,5 +1357,25 @@ export class Chambers {
     this.dynamic.aryabhataBus = satBus;
 
     this.registerArtifact(group, epoch, satRoot, [1.8, 1.8, 1.8]);
+
+    this.humanPresence.addFigures(
+      group,
+      [
+        {
+          pose: 'modernObserver',
+          position: [-2.25, 0, 1.35],
+          rotationY: 0.32,
+          scale: 1.0,
+          tint: 0x6b6862,
+        },
+        {
+          pose: 'modernObserver',
+          position: [2.3, 0, -2.7],
+          rotationY: -0.48,
+          scale: 0.96,
+          tint: 0x7b7872,
+        },
+      ]
+    );
   }
 }

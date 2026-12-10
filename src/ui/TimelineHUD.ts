@@ -37,6 +37,7 @@ export class TimelineHUD {
   private readonly yearEl: HTMLElement | null;
   private readonly progressFillEl: HTMLElement | null;
   private readonly counterEl: HTMLElement | null;
+  private readonly scrollCueEl: HTMLElement | null;
   private readonly audioBtn: HTMLButtonElement | null;
   private readonly prevBtn: HTMLButtonElement | null;
   private readonly nextBtn: HTMLButtonElement | null;
@@ -60,6 +61,7 @@ export class TimelineHUD {
     this.yearEl = document.getElementById('year-readout');
     this.progressFillEl = document.getElementById('hud-progress-fill');
     this.counterEl = document.getElementById('era-counter');
+    this.scrollCueEl = document.getElementById('scroll-cue');
 
     const audio = document.getElementById('audio-toggle');
     this.audioBtn = audio instanceof HTMLButtonElement ? audio : null;
@@ -110,6 +112,9 @@ export class TimelineHUD {
     }
     if (this.progressFillEl) {
       this.progressFillEl.style.transform = `scaleX(${clamped})`;
+    }
+    if (this.scrollCueEl) {
+      this.scrollCueEl.classList.toggle('is-hidden', clamped > 0.025);
     }
     if (this.counterEl) {
       this.counterEl.textContent = `${String(this.activeEpochIndex + 1).padStart(2, '0')} / ${String(this.epochs.length).padStart(2, '0')}`;

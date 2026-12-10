@@ -175,6 +175,7 @@ function bootstrap(): void {
   editorialOverlay.syncProgress(0);
 
   preloader = new Preloader({
+    reducedMotion: accessibility.reducedMotion,
     onEnter: (withSound) => {
       uiOverlay?.classList.add('is-entered');
       if (audio) {

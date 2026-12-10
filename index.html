@@ -55,37 +55,50 @@
 
         <header class="preloader-topbar">
           <span class="preloader-era-span">2600 BCE — PRESENT</span>
-          <span class="preloader-folio-tag">SPATIAL MONOGRAPH · I–V</span>
+          <span class="preloader-counter-wrap" aria-live="polite">
+            <span class="preloader-counter-label">ARCHIVE</span>
+            <span class="preloader-counter">00</span>
+          </span>
         </header>
 
         <div class="preloader-center">
-          <p class="preloader-kicker">ARCHITECTURAL &amp; MATERIAL ARCHIVE</p>
+          <p class="preloader-kicker">SPATIAL MONOGRAPH · FIVE ERAS</p>
           <h1 class="preloader-title">ITIHASA</h1>
           <p class="preloader-subtitle">
-            Five Millennia of Indian Architecture, Science &amp; Material Memory
+            Five Millennia of Indian Architecture, People &amp; Material Memory
           </p>
 
           <div class="preloader-actions">
             <button
               type="button"
-              class="preloader-enter-btn"
-              data-enter="sound"
+              class="preloader-enter-circle"
+              data-enter="primary"
               data-cursor="OPEN"
             >
-              <span class="preloader-enter-label">ENTER WITH SOUND</span>
+              <span class="preloader-enter-ring" aria-hidden="true"></span>
+              <span class="preloader-enter-label">ENTER</span>
             </button>
 
-            <div class="preloader-sound-row">
+            <div class="preloader-sound-toggle" role="group" aria-label="Entry Sound Preference">
               <button
                 type="button"
-                class="preloader-silent-btn"
-                data-enter="silent"
+                class="preloader-sound-btn is-selected"
+                data-sound="on"
                 data-cursor="OPEN"
+                aria-pressed="true"
               >
-                ENTER SILENT
+                Sound on
               </button>
-              <span class="preloader-sound-divider" aria-hidden="true">·</span>
-              <span class="preloader-sound-note">Sound on / Sound off</span>
+              <span class="preloader-sound-divider" aria-hidden="true">/</span>
+              <button
+                type="button"
+                class="preloader-sound-btn"
+                data-sound="off"
+                data-cursor="OPEN"
+                aria-pressed="false"
+              >
+                Sound off
+              </button>
             </div>
           </div>
         </div>
@@ -146,6 +159,11 @@
             NEXT →
           </button>
         </nav>
+
+        <div id="scroll-cue" class="scroll-cue" aria-hidden="true">
+          <span class="scroll-cue-label">SCROLL TO EXPLORE</span>
+          <span class="scroll-cue-line"></span>
+        </div>
 
         <aside id="artifact-panel" class="artifact-panel" hidden aria-live="polite">
           <p id="artifact-epoch" class="artifact-epoch"></p>
