@@ -269,6 +269,75 @@ export class SpatialAudioDirector {
     }
   }
 
+  public triggerGateUnlatchHarmonic(): void {
+    if (!this.ctx || !this.masterGain || this.currentState !== 'unlocked') {
+      return;
+    }
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const gatePanner = ctx.createPanner();
+    gatePanner.panningModel = 'HRTF';
+    gatePanner.distanceModel = 'inverse';
+    gatePanner.refDistance = 5;
+    gatePanner.maxDistance = 45;
+    gatePanner.positionX.setValueAtTime(0, now);
+    gatePanner.positionY.setValueAtTime(1.8, now);
+    gatePanner.positionZ.setValueAtTime(5.95, now);
+
+    const lowFilter = ctx.createBiquadFilter();
+    lowFilter.type = 'lowpass';
+    lowFilter.frequency.setValueAtTime(1400, now);
+    lowFilter.frequency.exponentialRampToValueAtTime(240, now + 3.1);
+
+    const stoneGain = ctx.createGain();
+    stoneGain.gain.setValueAtTime(0.0001, now);
+    stoneGain.gain.linearRampToValueAtTime(0.28, now + 0.04);
+    stoneGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+
+    lowFilter.connect(stoneGain);
+    stoneGain.connect(gatePanner);
+    gatePanner.connect(this.masterGain);
+
+    const harmonics = [
+      { type: 'triangle' as OscillatorType, freqStart: 82.41, freqEnd: 65.41, amp: 0.42, decay: 2.6 },
+      { type: 'sine' as OscillatorType, freqStart: 164.81, freqEnd: 164.81, amp: 0.24, decay: 3.1 },
+      { type: 'sine' as OscillatorType, freqStart: 246.94, freqEnd: 246.94, amp: 0.15, decay: 2.7 },
+      { type: 'sine' as OscillatorType, freqStart: 329.63, freqEnd: 329.63, amp: 0.11, decay: 2.2 },
+    ];
+
+    let activeCount = harmonics.length;
+    for (const h of harmonics) {
+      const osc = ctx.createOscillator();
+      const vGain = ctx.createGain();
+      osc.type = h.type;
+      osc.frequency.setValueAtTime(h.freqStart, now);
+      if (h.freqEnd !== h.freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(h.freqEnd, now + 1.4);
+      }
+
+      vGain.gain.setValueAtTime(h.amp, now);
+      vGain.gain.exponentialRampToValueAtTime(0.0001, now + h.decay);
+
+      osc.connect(vGain);
+      vGain.connect(lowFilter);
+
+      osc.start(now);
+      osc.stop(now + h.decay + 0.05);
+      osc.onended = () => {
+        osc.disconnect();
+        vGain.disconnect();
+        activeCount -= 1;
+        if (activeCount === 0) {
+          lowFilter.disconnect();
+          stoneGain.disconnect();
+          gatePanner.disconnect();
+        }
+      };
+    }
+  }
+
   public triggerArtifactBell(
     worldPosition: THREE.Vector3,
     epochIndex = 0

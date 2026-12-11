@@ -27,7 +27,7 @@ import {
 } from './world';
 
 const CHAPTER_PROGRESS: Record<ChapterKey, number> = {
-  prologue: 0.015,
+  prologue: 0.0,
   gallery: 0.22,
   'sacred-waters': 0.59,
   exhibition: 0.83,
@@ -279,6 +279,7 @@ function bootstrap(): void {
     scrollManager = new ScrollManager({
       onScroll: ({ progress, velocity }) => {
         splineCamera?.setProgress(progress);
+        chambers?.setGateState(preloader?.entered ?? false, progress);
         timelineHud?.updateProgress(progress);
         editorialOverlay.syncProgress(progress);
         syncWorldOverlays(progress);
@@ -310,13 +311,19 @@ function bootstrap(): void {
     onEnter: (withSound) => {
       uiOverlay?.classList.add('is-entered');
       chambers?.setHeroReveal(1);
+      chambers?.setGateState(true, scrollManager?.progress ?? 0);
       engine?.setPreloaderForm(1, true);
       splineCamera?.setPreloaderPull(1, true);
       if (audio) {
         try {
           if (withSound) {
             audio.setMuted(false);
-            void audio.unlock().catch(() => {});
+            void audio
+              .unlock()
+              .then(() => {
+                audio?.triggerGateUnlatchHarmonic();
+              })
+              .catch(() => {});
           } else {
             audio.setMuted(true);
           }
@@ -326,7 +333,7 @@ function bootstrap(): void {
       }
       scrollManager?.start();
       scrollManager?.refresh();
-      splineCamera?.setProgress(0.015);
+      splineCamera?.setProgress(scrollManager?.progress ?? 0);
     },
   });
 
@@ -447,6 +454,7 @@ function bootstrap(): void {
       const focusDist = splineCamera?.isInspecting ? 2.4 : 8.5;
       if (engine) {
         engine.setAtmosphere(progress, focusDist);
+        chambers?.setGateState(preloader?.entered ?? false, progress);
         chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
         sacredWaters?.update(elapsed, velocity);
         audio?.update(engine.camera, velocity, progress);

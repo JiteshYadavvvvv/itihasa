@@ -23,10 +23,11 @@ function dampFactor(lambda: number, delta: number): number {
 
 function buildContinuousPositionPoints(): THREE.Vector3[] {
   return [
-    new THREE.Vector3(0.04, 2.05, 11.4),
-    new THREE.Vector3(0.14, 1.98, 5.4),
-    new THREE.Vector3(-0.08, 1.9, -4.5),
-    new THREE.Vector3(0.0, 1.85, -13.5),
+    new THREE.Vector3(0.0, 2.15, 13.6),
+    new THREE.Vector3(0.04, 2.02, 10.2),
+    new THREE.Vector3(0.04, 1.94, 7.4),
+    new THREE.Vector3(0.0, 1.9, 2.6),
+    new THREE.Vector3(-0.04, 1.86, -9.0),
 
     new THREE.Vector3(0.45, 1.86, -21.5),
     new THREE.Vector3(-0.15, 1.88, -32.0),
@@ -51,10 +52,11 @@ function buildContinuousPositionPoints(): THREE.Vector3[] {
 
 function buildContinuousLookAtPoints(): THREE.Vector3[] {
   return [
-    new THREE.Vector3(0, 1.85, 2.0),
-    new THREE.Vector3(0, 1.65, -3.5),
-    new THREE.Vector3(0, 1.65, -14.0),
-    new THREE.Vector3(-0.6, 1.62, -23.0),
+    new THREE.Vector3(0, 2.4, 5.8),
+    new THREE.Vector3(0, 2.1, 4.2),
+    new THREE.Vector3(0, 1.88, 1.5),
+    new THREE.Vector3(0, 1.72, -6.5),
+    new THREE.Vector3(-0.6, 1.62, -22.0),
 
     new THREE.Vector3(-1.45, 1.52, -24.5),
     new THREE.Vector3(0.0, 1.56, -37.0),

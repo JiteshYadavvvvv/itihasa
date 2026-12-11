@@ -57,6 +57,11 @@ export class Chambers {
   }> = [];
   private readonly jharokhaLights: THREE.PointLight[] = [];
   private readonly jharokhaGlowMats: THREE.MeshBasicMaterial[] = [];
+  private leftDoorPivot: THREE.Group | null = null;
+  private rightDoorPivot: THREE.Group | null = null;
+  private doorGapLight: THREE.SpotLight | null = null;
+  private doorOpenAngle = 0;
+  private targetDoorAngle = 0;
   private readonly khadiMaterials: THREE.ShaderMaterial[] = [];
   private readonly eraPortals: Array<{ material: THREE.ShaderMaterial; zPosition: number }> = [];
   private readonly visualReels: Array<{ reel: VisualReelTexture; zPosition: number }> = [];
@@ -201,6 +206,17 @@ export class Chambers {
     }
   }
 
+  public setGateState(entered: boolean, scrollProgress: number): void {
+    if (!entered) {
+      this.targetDoorAngle = 0;
+      return;
+    }
+    const openNorm = THREE.MathUtils.clamp(scrollProgress / 0.13, 0, 1);
+    const eased = openNorm * openNorm * (3 - 2 * openNorm);
+    const degrees = THREE.MathUtils.lerp(25, 95, eased);
+    this.targetDoorAngle = THREE.MathUtils.degToRad(degrees);
+  }
+
   public update(
     delta: number,
     elapsed: number,
@@ -263,6 +279,22 @@ export class Chambers {
     for (const diya of this.diyas) {
       diya.group.position.y = diya.baseY + Math.sin(elapsed * 1.35 + diya.phase) * 0.011;
       diya.group.rotation.y = Math.sin(elapsed * 0.45 + diya.phase) * 0.16;
+    }
+
+    this.doorOpenAngle = THREE.MathUtils.lerp(
+      this.doorOpenAngle,
+      this.targetDoorAngle,
+      1 - Math.exp(-4.4 * Math.max(delta, 0))
+    );
+    if (this.leftDoorPivot) {
+      this.leftDoorPivot.rotation.y = this.doorOpenAngle;
+    }
+    if (this.rightDoorPivot) {
+      this.rightDoorPivot.rotation.y = -this.doorOpenAngle;
+    }
+    if (this.doorGapLight) {
+      const gapT = THREE.MathUtils.clamp(this.doorOpenAngle / THREE.MathUtils.degToRad(35), 0, 1);
+      this.doorGapLight.intensity = gapT * 14.0;
     }
 
     this.sculptures.update(delta, elapsed, scrollVelocity);
@@ -367,13 +399,16 @@ export class Chambers {
   private buildHeroHaveliCourtyard(): void {
     const sandstoneMat = this.materials.createSandstoneMaterial(0xd2ad82);
     const carvedSandstoneMat = this.materials.createSandstoneMaterial(0xb78b5d);
-    const darkShadowStoneMat = this.materials.createWetBasaltMaterial(0x52483f);
+    const marbleMat = this.materials.createSandstoneMaterial(0xf3ede1);
+    const darkShadowStoneMat = this.materials.createWetBasaltMaterial(0x4c433b);
+    const teakMat = this.materials.createTeakWoodMaterial(0x523621);
+    const bronzeMat = this.materials.createHammeredBronzeMaterial(0xa87e48);
     const brassMat = this.materials.createBrushedBrassMaterial(false);
 
-    const terraceGeo = this.track(createBeveledBeamGeometry(5.2, 0.16, 8.2, 0.03));
-    for (const side of [-4.6, 4.6]) {
+    const terraceGeo = this.track(createBeveledBeamGeometry(5.6, 0.16, 8.6, 0.03));
+    for (const side of [-4.8, 4.8]) {
       const terrace = new THREE.Mesh(terraceGeo, carvedSandstoneMat);
-      terrace.position.set(side, 0.08, 9.2);
+      terrace.position.set(side, 0.08, 9.4);
       terrace.receiveShadow = true;
       terrace.castShadow = true;
       this.root.add(terrace);
@@ -385,19 +420,70 @@ export class Chambers {
     courtyardWater.position.set(0, 0.04, 7.6);
     this.waterGroup.add(courtyardWater);
 
-    const haveliArchGeo = this.createCuspedArchGeometry(7.6, 6.4, 2.75, 2.55, 4.85, 0.68, 9);
+    const haveliArchGeo = this.createCuspedArchGeometry(9.2, 7.2, 2.75, 2.55, 4.85, 0.72, 9);
     const haveliFacade = new THREE.Mesh(haveliArchGeo, sandstoneMat);
     haveliFacade.position.set(0, 0, 6.35);
     haveliFacade.castShadow = true;
     haveliFacade.receiveShadow = true;
     this.root.add(haveliFacade);
 
-    const recessedDoorGeo = this.createArchGeometry(6.8, 6.2, 2.45, 2.4, 4.55, 0.72, true);
+    const marbleTrimGeo = this.createCuspedArchGeometry(3.38, 5.45, 2.74, 2.55, 4.85, 0.14, 9);
+    const marbleArchTrim = new THREE.Mesh(marbleTrimGeo, marbleMat);
+    marbleArchTrim.position.set(0, 0, 6.96);
+    marbleArchTrim.castShadow = true;
+    marbleArchTrim.receiveShadow = true;
+    this.root.add(marbleArchTrim);
+
+    const vestibuleWallGeo = this.track(createBeveledBeamGeometry(0.65, 6.4, 3.8, 0.03));
+    for (const side of [-2.88, 2.88]) {
+      const vWall = new THREE.Mesh(vestibuleWallGeo, darkShadowStoneMat);
+      vWall.position.set(side, 3.2, 4.45);
+      vWall.receiveShadow = true;
+      this.root.add(vWall);
+    }
+    const vestibuleCeiling = new THREE.Mesh(
+      this.track(createBeveledBeamGeometry(6.4, 0.45, 3.8, 0.03)),
+      darkShadowStoneMat
+    );
+    vestibuleCeiling.position.set(0, 5.65, 4.45);
+    this.root.add(vestibuleCeiling);
+
+    const recessedDoorGeo = this.createArchGeometry(6.8, 6.2, 2.55, 2.5, 4.65, 0.65, true);
     const recessedDoorway = new THREE.Mesh(recessedDoorGeo, darkShadowStoneMat);
-    recessedDoorway.position.set(0, 0, 5.1);
+    recessedDoorway.position.set(0, 0, 2.35);
     recessedDoorway.castShadow = true;
     recessedDoorway.receiveShadow = true;
     this.root.add(recessedDoorway);
+
+    this.buildRoyalPalaceDoors(teakMat, bronzeMat, brassMat);
+
+    const bastionGeo = this.track(new THREE.CylinderGeometry(1.18, 1.42, 7.6, 18));
+    const bastionBandGeo = this.track(new THREE.TorusGeometry(1.32, 0.08, 12, 32));
+    const bastionCrownGeo = this.track(new THREE.CylinderGeometry(1.36, 1.24, 0.42, 18));
+    for (const side of [-1, 1]) {
+      const bGroup = new THREE.Group();
+      bGroup.position.set(side * 7.4, 0, 7.35);
+
+      const shaft = new THREE.Mesh(bastionGeo, carvedSandstoneMat);
+      shaft.position.y = 3.8;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      bGroup.add(shaft);
+
+      for (const bandY of [1.8, 4.2, 6.6]) {
+        const band = new THREE.Mesh(bastionBandGeo, sandstoneMat);
+        band.rotation.x = Math.PI / 2;
+        band.position.y = bandY;
+        bGroup.add(band);
+      }
+
+      const crown = new THREE.Mesh(bastionCrownGeo, marbleMat);
+      crown.position.y = 7.7;
+      crown.castShadow = true;
+      bGroup.add(crown);
+
+      this.root.add(bGroup);
+    }
 
     const colGeo = this.track(new THREE.CylinderGeometry(0.22, 0.27, 4.2, 20));
     const colBaseProfile = [
@@ -420,8 +506,8 @@ export class Chambers {
     const colCapGeo = this.track(new THREE.LatheGeometry(colCapProfile, 32));
 
     const columnPositions: Array<[number, number]> = [
-      [-3.15, 7.12],
-      [3.15, 7.12],
+      [-3.18, 7.15],
+      [3.18, 7.15],
       [-5.9, 8.35],
       [5.9, 8.35],
     ];
@@ -444,12 +530,50 @@ export class Chambers {
     }
 
     const corniceBar = new THREE.Mesh(
-      this.track(createBeveledBeamGeometry(15.2, 0.34, 1.1, 0.035)),
+      this.track(createBeveledBeamGeometry(16.4, 0.38, 1.18, 0.035)),
       carvedSandstoneMat
     );
-    corniceBar.position.set(0, 6.25, 6.72);
+    corniceBar.position.set(0, 7.1, 6.72);
     corniceBar.castShadow = true;
     this.root.add(corniceBar);
+
+    const chhatriPillarGeo = this.track(new THREE.CylinderGeometry(0.075, 0.095, 1.35, 16));
+    const cupolaProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(1.02, 0),
+      new THREE.Vector2(1.06, 0.12),
+      new THREE.Vector2(0.86, 0.48),
+      new THREE.Vector2(0.48, 0.88),
+      new THREE.Vector2(0.14, 1.12),
+      new THREE.Vector2(0.05, 1.38),
+      new THREE.Vector2(0.09, 1.48),
+      new THREE.Vector2(0.001, 1.68),
+    ];
+    const cupolaGeo = this.track(new THREE.LatheGeometry(cupolaProfile, 40));
+
+    for (const cx of [-4.85, 4.85]) {
+      const chhatri = new THREE.Group();
+      chhatri.position.set(cx, 7.28, 6.72);
+      for (const ox of [-0.52, 0.52]) {
+        for (const oz of [-0.42, 0.42]) {
+          const p = new THREE.Mesh(chhatriPillarGeo, sandstoneMat);
+          p.position.set(ox, 0.68, oz);
+          chhatri.add(p);
+        }
+      }
+      const dome = new THREE.Mesh(cupolaGeo, marbleMat);
+      dome.position.y = 1.32;
+      dome.castShadow = true;
+      chhatri.add(dome);
+      this.root.add(chhatri);
+    }
+
+    const crestPediment = new THREE.Mesh(
+      this.createCuspedArchGeometry(2.15, 1.35, 1.05, 0.38, 1.0, 0.44, 5),
+      marbleMat
+    );
+    crestPediment.position.set(0, 7.28, 6.72);
+    this.root.add(crestPediment);
 
     const finialProfile = [
       new THREE.Vector2(0.001, 0),
@@ -461,9 +585,9 @@ export class Chambers {
       new THREE.Vector2(0.001, 0.85),
     ];
     const finialGeo = this.track(new THREE.LatheGeometry(finialProfile, 32));
-    for (const fx of [-4.65, -2.9, 0, 2.9, 4.65]) {
-      const finial = new THREE.Mesh(finialGeo, fx === 0 ? brassMat : sandstoneMat);
-      finial.position.set(fx, 6.42, 6.72);
+    for (const fx of [-2.4, 0, 2.4]) {
+      const finial = new THREE.Mesh(finialGeo, brassMat);
+      finial.position.set(fx, fx === 0 ? 8.6 : 7.28, 6.72);
       finial.castShadow = true;
       this.root.add(finial);
     }
@@ -477,7 +601,7 @@ export class Chambers {
 
     for (const side of [-1, 1]) {
       const jGroup = new THREE.Group();
-      jGroup.position.set(side * 4.65, 1.95, 7.12);
+      jGroup.position.set(side * 4.65, 2.15, 7.12);
 
       const frame = new THREE.Mesh(jharokhaArchGeo, carvedSandstoneMat);
       frame.castShadow = true;
@@ -529,6 +653,107 @@ export class Chambers {
 
       this.root.add(jGroup);
     }
+  }
+
+  private buildRoyalPalaceDoors(
+    teakMat: THREE.Material,
+    bronzeMat: THREE.Material,
+    brassMat: THREE.Material
+  ): void {
+    const doorW = 2.62;
+    const springH = 2.65;
+    const apexH = 4.95;
+
+    const buildDoorLeaf = (isLeft: boolean): THREE.Group => {
+      const pivot = new THREE.Group();
+      const dir = isLeft ? 1 : -1;
+      pivot.position.set(isLeft ? -doorW : doorW, 0, 5.95);
+
+      const leafShape = new THREE.Shape();
+      leafShape.moveTo(0, 0);
+      leafShape.lineTo(dir * doorW, 0);
+      leafShape.lineTo(dir * doorW, apexH);
+      leafShape.quadraticCurveTo(dir * doorW * 0.42, apexH - 0.35, 0, springH);
+      leafShape.closePath();
+
+      const leafGeo = this.track(
+        new THREE.ExtrudeGeometry(leafShape, {
+          depth: 0.14,
+          bevelEnabled: true,
+          bevelSize: 0.022,
+          bevelThickness: 0.022,
+          bevelSegments: 2,
+          curveSegments: 28,
+        })
+      );
+      const leafMesh = new THREE.Mesh(leafGeo, teakMat);
+      leafMesh.position.z = -0.07;
+      leafMesh.castShadow = true;
+      leafMesh.receiveShadow = true;
+      pivot.add(leafMesh);
+
+      const ribGeo = this.track(createBeveledBeamGeometry(doorW - 0.14, 0.14, 0.19, 0.015));
+      const studGeo = this.track(new THREE.CylinderGeometry(0.012, 0.044, 0.06, 8));
+      for (const ribY of [0.68, 1.46, 2.24, 2.95]) {
+        const rib = new THREE.Mesh(ribGeo, bronzeMat);
+        rib.position.set(dir * (doorW * 0.5), ribY, 0.02);
+        rib.castShadow = true;
+        pivot.add(rib);
+
+        for (let s = 0; s < 5; s++) {
+          const sx = dir * (0.34 + s * 0.48);
+          const stud = new THREE.Mesh(studGeo, brassMat);
+          stud.rotation.x = Math.PI / 2;
+          stud.position.set(sx, ribY, 0.125);
+          pivot.add(stud);
+        }
+      }
+
+      const panelGeo = this.track(createBeveledBeamGeometry(1.68, 0.48, 0.04, 0.012));
+      for (const py of [1.07, 1.85, 2.6]) {
+        const panel = new THREE.Mesh(panelGeo, bronzeMat);
+        panel.position.set(dir * (doorW * 0.5), py, 0.085);
+        pivot.add(panel);
+      }
+
+      const centerRail = new THREE.Mesh(
+        this.track(createBeveledBeamGeometry(0.14, apexH - 0.25, 0.19, 0.014)),
+        bronzeMat
+      );
+      centerRail.position.set(dir * (doorW - 0.08), (apexH - 0.25) * 0.5, 0.02);
+      pivot.add(centerRail);
+
+      const medallionGeo = this.track(new THREE.CylinderGeometry(0.17, 0.2, 0.036, 24));
+      const medallion = new THREE.Mesh(medallionGeo, brassMat);
+      medallion.rotation.x = Math.PI / 2;
+      medallion.position.set(dir * (doorW - 0.42), 1.62, 0.105);
+      pivot.add(medallion);
+
+      const knockerRing = new THREE.Mesh(
+        this.track(new THREE.TorusGeometry(0.13, 0.022, 14, 32)),
+        brassMat
+      );
+      knockerRing.position.set(dir * (doorW - 0.42), 1.48, 0.145);
+      knockerRing.castShadow = true;
+      pivot.add(knockerRing);
+
+      return pivot;
+    };
+
+    this.leftDoorPivot = buildDoorLeaf(true);
+    this.rightDoorPivot = buildDoorLeaf(false);
+    this.root.add(this.leftDoorPivot);
+    this.root.add(this.rightDoorPivot);
+
+    const spillTarget = new THREE.Object3D();
+    spillTarget.position.set(0, 1.4, 8.6);
+    this.root.add(spillTarget);
+
+    const gapSpot = new THREE.SpotLight(0xffce84, 0, 16, Math.PI * 0.24, 0.72, 1.3);
+    gapSpot.position.set(0, 2.8, 4.4);
+    gapSpot.target = spillTarget;
+    this.root.add(gapSpot);
+    this.doorGapLight = gapSpot;
   }
 
   private createArchGeometry(
