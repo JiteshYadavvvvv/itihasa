@@ -11,116 +11,139 @@ const USER_AGENT =
 const ITEMS = [
   {
     filename: 'mohenjo-daro.jpg',
-    candidates: ['File:Mohenjo-daro-01.jpg', 'File:Mohenjodaro Great Bath.jpg'],
+    candidates: ['File:Mohenjo-daro-01.jpg', 'File:Great bath view Mohenjodaro.JPG'],
     query: 'Mohenjo-daro Great Bath ruins',
   },
   {
     filename: 'indus-artifact.jpg',
-    candidates: [
-      'File:Mohenjo-daro Priesterkönig.jpeg',
-      'File:Priest King, Mohenjo Daro.jpg',
-      'File:Pashupati seal.jpg',
-    ],
+    candidates: ['File:Mohenjo-daro Priesterkönig.jpeg', 'File:Priest King, Mohenjo Daro.jpg'],
     query: 'Priest King Mohenjo Daro National Museum',
+  },
+  {
+    filename: 'harappan-seals.jpg',
+    candidates: ['File:Shiva Pashupati.jpg', 'File:Unicorn seal, Mohenjo-daro.jpg'],
+    query: 'Pashupati seal Mohenjo daro',
   },
   {
     filename: 'ashoka-capital.jpg',
     candidates: [
       'File:Sarnath Lion Capital of Ashoka.jpg',
-      'File:Lion Capital of Ashoka, Sarnath Museum.jpg',
+      'File:Lion capital of Ashoka at Sarnath (schematic reconstruction).jpg',
     ],
     query: 'Lion Capital of Ashoka Sarnath Museum',
   },
   {
     filename: 'sanchi-stupa.jpg',
-    candidates: [
-      'File:Sanchi Stupa, Madhya Pradesh.jpg',
-      'File:East Gateway - Stupa 1 - Sanchi Hill 2013-02-21 4398.JPG',
-    ],
+    candidates: ['File:East Gateway - Stupa 1 - Sanchi Hill 2013-02-21 4398.JPG'],
     query: 'Sanchi Stupa Torana gateway',
   },
   {
     filename: 'ajanta-mural.jpg',
-    candidates: [
-      'File:Ajanta Padmapani.jpg',
-      'File:Bodhisattva Padmapani - Ajanta.jpg',
-      'File:Ajanta Cave 1 - Bodhisattva Padmapani.jpg',
-    ],
+    candidates: ['File:Ajanta Padmapani.jpg'],
     query: 'Padmapani Ajanta Cave 1',
   },
   {
     filename: 'ellora-kailasa.jpg',
-    candidates: [
-      'File:Kailasa temple, Ellora Caves.jpg',
-      'File:Ellora cave16 001.jpg',
-    ],
+    candidates: ['File:The upper part of Kailasa (plate 16) by Thomas Daniell and James Wales, 1803.jpg'],
     query: 'Kailasa temple Ellora Caves monolith',
   },
   {
+    filename: 'mahabalipuram.jpg',
+    candidates: ['File:Shore Temple, Mahabalipuram, Tamil Nadu.jpg', 'File:Mahabalipuram Shore Temple.jpg'],
+    query: 'Shore Temple Mahabalipuram Tamil Nadu',
+  },
+  {
     filename: 'brihadisvara.jpg',
-    candidates: [
-      'File:Brihadeeswara Temple Thanjavur.jpg',
-      'File:Brihadishvara Temple, Thanjavur, India.jpg',
-    ],
+    candidates: ['File:Brihadeeswara Temple Thanjavur.jpg'],
     query: 'Brihadisvara Temple Thanjavur vimana',
   },
   {
-    filename: 'konark-wheel.jpg',
-    candidates: [
-      'File:Konark Sun Temple Wheel.jpg',
-      'File:Wheel at Konark Sun Temple.jpg',
-    ],
-    query: 'Konark Sun Temple stone wheel carving',
-  },
-  {
-    filename: 'hampi-chariot.jpg',
-    candidates: [
-      'File:Stone Chariot at Vittala Temple, Hampi.jpg',
-      'File:Hampi Stone Chariot.jpg',
-    ],
-    query: 'Hampi Vittala Temple stone chariot',
-  },
-  {
-    filename: 'taj-mahal.jpg',
-    candidates: [
-      'File:Taj Mahal in India - Kristian Bertel.jpg',
-      'File:Taj Mahal, Agra, India edit2.jpg',
-    ],
-    query: 'Taj Mahal Charbagh reflection Agra',
+    filename: 'khajuraho.jpg',
+    candidates: ['File:Kandariya Mahadeva Temple, Khajuraho.jpg', 'File:Khajuraho-Kandariya Mahadeo.jpg'],
+    query: 'Kandariya Mahadeva Temple Khajuraho',
   },
   {
     filename: 'rani-ki-vav.jpg',
-    candidates: [
-      'File:Rani ki vav 02.jpg',
-      'File:Rani ki Vav, Patan, Gujarat.jpg',
-    ],
+    candidates: ['File:Rani ki vav 02.jpg'],
     query: 'Rani ki Vav stepwell Patan Gujarat',
   },
   {
+    filename: 'konark-wheel.jpg',
+    candidates: ['File:Konark Sun Temple Wheel.jpg'],
+    query: 'Konark Sun Temple stone wheel carving',
+  },
+  {
+    filename: 'qutub-minar.jpg',
+    candidates: ['File:Qutb Minar, Delhi.jpg', 'File:Qutub Minar Tower, Delhi.jpg', 'File:Qutb Minar in New Delhi 03-2016 img3.jpg'],
+    query: 'Qutb Minar Delhi',
+  },
+  {
+    filename: 'hampi-chariot.jpg',
+    candidates: ['File:Hampi, Vittala Temple, chariot (9881832023).jpg'],
+    query: 'Hampi Vittala Temple stone chariot',
+  },
+  {
+    filename: 'humayun-tomb.jpg',
+    candidates: ["File:Humayun's Tomb, Delhi, India 2019.jpg", 'File:Humayun Tomb Delhi.jpg'],
+    query: "Humayun's Tomb Delhi Charbagh",
+  },
+  {
+    filename: 'fatehpur-sikri.jpg',
+    candidates: ['File:Buland Darwaza, Fatehpur Sikri.jpg', 'File:Fatehpur Sikri Panch Mahal.jpg'],
+    query: 'Buland Darwaza Fatehpur Sikri',
+  },
+  {
+    filename: 'amber-fort.jpg',
+    candidates: ['File:Amber Fort, Jaipur, India.jpg', 'File:Amer Fort Jaipur.jpg'],
+    query: 'Amer Fort Amber Palace Jaipur',
+  },
+  {
+    filename: 'golconda-fort.jpg',
+    candidates: ['File:Golconda Fort, Hyderabad.jpg', 'File:Golkonda Fort, Hyderabad.jpg'],
+    query: 'Golconda Fort Hyderabad citadel',
+  },
+  {
+    filename: 'taj-mahal.jpg',
+    candidates: ['File:Taj Mahal, Agra, India edit2.jpg'],
+    query: 'Taj Mahal Charbagh reflection Agra',
+  },
+  {
+    filename: 'colonial-calcutta.jpg',
+    candidates: ['File:Esplanade Row Calcutta Samuel Bourne.jpg', 'File:Calcutta Dalhousie Square 1910.jpg'],
+    query: 'Samuel Bourne India 19th century architecture photograph',
+  },
+  {
+    filename: 'gateway-bombay.jpg',
+    candidates: ['File:Gateway of India Mumbai.jpg', 'File:Victoria Terminus Bombay 1900.jpg'],
+    query: 'Chhatrapati Shivaji Terminus OR Gateway of India archival',
+  },
+  {
     filename: 'swaraj-archive.jpg',
-    candidates: [
-      'File:Salt March.jpg',
-      'File:Gandhi Salt March.jpg',
-    ],
+    candidates: ['File:Gandhi Salt March.jpg'],
     query: 'Gandhi Dandi Salt March 1930',
   },
   {
     filename: 'republic-1947.jpg',
+    candidates: ['File:Red Fort in Delhi 03-2016 img3.jpg'],
+    query: 'Red Fort Delhi',
+  },
+  {
+    filename: 'constitution-india.jpg',
     candidates: [
-      'File:Red Fort in Delhi 03-2016 img3.jpg',
-      'File:Lal Qila, Red Fort, Delhi, India.jpg',
-      'File:Constituent Assembly of India.jpg',
+      'File:Constitution of India (calligraphed and illuminated version) - The Preamble.jpg',
+      'File:Constitution of India Preamble.jpg',
     ],
-    query: 'Red Fort Delhi OR Constituent Assembly India',
+    query: 'Constitution of India illuminated Preamble',
   },
   {
     filename: 'isro-cosmos.jpg',
-    candidates: [
-      'File:Aryabhata Satellite.jpg',
-      'File:Chandrayaan-3 Vikram lander model.jpg',
-      'File:PSLV-C37 launch.jpg',
-    ],
-    query: 'ISRO PSLV launch OR Chandrayaan Vikram OR Aryabhata satellite',
+    candidates: ['File:Aryabhata Satellite.jpg'],
+    query: 'Aryabhata satellite ISRO',
+  },
+  {
+    filename: 'chandrayaan-lunar.jpg',
+    candidates: ['File:Chandrayaan-3 Vikram lander model.jpg', 'File:LVM3 M4 Chandrayaan-3 liftoff.jpg'],
+    query: 'Chandrayaan-3 LVM3 liftoff OR Vikram lander',
   },
 ];
 
@@ -247,7 +270,7 @@ async function main() {
       console.error(`[ERR] ${item.filename}:`, err instanceof Error ? err.message : err);
       process.exitCode = 1;
     }
-    await sleep(350);
+    await sleep(320);
   }
 }
 

@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import type { CuratedWork } from '../data/works';
+import type { ArchiveWork } from '../data/archiveWorks';
 
 export class ArtworkTexture {
   public readonly texture: THREE.CanvasTexture;
-  public readonly work: CuratedWork;
+  public readonly work: ArchiveWork;
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly listeners = new Set<(src: string) => void>();
   private currentDataUrl: string;
   private isDisposed = false;
 
-  constructor(work: CuratedWork, width = 768, height = 576) {
+  constructor(work: ArchiveWork, width = 768, height = 576) {
     this.work = work;
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
@@ -23,7 +23,7 @@ export class ArtworkTexture {
     this.ctx = context;
 
     this.drawInitialMountPlate();
-    this.currentDataUrl = work.imageUrl;
+    this.currentDataUrl = work.imagePath;
 
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -66,7 +66,7 @@ export class ArtworkTexture {
         listener(this.currentDataUrl);
       }
     };
-    img.src = this.work.imageUrl;
+    img.src = this.work.imagePath;
   }
 
   private drawLoadedPhotograph(img: HTMLImageElement): void {
@@ -114,7 +114,7 @@ export class ArtworkTexture {
     const w = canvas.width;
     const h = canvas.height;
 
-    ctx.fillStyle = '#151311';
+    ctx.fillStyle = '#141210';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = 'rgba(217, 168, 108, 0.35)';
     ctx.lineWidth = 2;
@@ -125,7 +125,7 @@ export class ArtworkTexture {
     ctx.fillText(work.year, 42, 64);
 
     ctx.fillStyle = '#FAF6EC';
-    ctx.font = '500 32px "Cormorant Garamond", serif';
+    ctx.font = '500 30px "Cormorant Garamond", serif';
     ctx.fillText(work.title, 42, h - 48);
   }
 }

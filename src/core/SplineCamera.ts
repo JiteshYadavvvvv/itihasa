@@ -29,14 +29,14 @@ function buildContinuousPositionPoints(): THREE.Vector3[] {
     new THREE.Vector3(0.0, 1.9, 2.6),
     new THREE.Vector3(-0.04, 1.86, -9.0),
 
-    new THREE.Vector3(0.45, 1.86, -21.5),
-    new THREE.Vector3(-0.15, 1.88, -32.0),
-    new THREE.Vector3(-0.45, 1.88, -41.5),
-    new THREE.Vector3(0.12, 1.86, -52.0),
-    new THREE.Vector3(0.45, 1.86, -61.5),
-    new THREE.Vector3(-0.12, 1.88, -72.0),
-    new THREE.Vector3(-0.45, 1.86, -81.5),
-    new THREE.Vector3(0.0, 1.95, -93.0),
+    new THREE.Vector3(0.22, 1.88, -21.0),
+    new THREE.Vector3(-0.22, 1.88, -32.0),
+    new THREE.Vector3(0.22, 1.88, -43.0),
+    new THREE.Vector3(-0.22, 1.88, -54.0),
+    new THREE.Vector3(0.22, 1.88, -65.0),
+    new THREE.Vector3(-0.22, 1.88, -76.0),
+    new THREE.Vector3(0.12, 1.88, -86.0),
+    new THREE.Vector3(0.0, 1.95, -94.0),
 
     new THREE.Vector3(-0.35, 2.35, -104.0),
     new THREE.Vector3(-1.35, 2.75, -116.5),
@@ -44,9 +44,9 @@ function buildContinuousPositionPoints(): THREE.Vector3[] {
     new THREE.Vector3(2.45, 3.65, -141.0),
     new THREE.Vector3(0.65, 3.85, -148.0),
 
-    new THREE.Vector3(-0.35, 3.9, -155.5),
-    new THREE.Vector3(0.35, 3.92, -168.0),
-    new THREE.Vector3(0.0, 3.98, -181.5),
+    new THREE.Vector3(-0.35, 3.9, -156.0),
+    new THREE.Vector3(0.35, 3.92, -170.0),
+    new THREE.Vector3(0.0, 3.98, -184.0),
   ];
 }
 
@@ -56,26 +56,26 @@ function buildContinuousLookAtPoints(): THREE.Vector3[] {
     new THREE.Vector3(0, 2.1, 4.2),
     new THREE.Vector3(0, 1.88, 1.5),
     new THREE.Vector3(0, 1.72, -6.5),
-    new THREE.Vector3(-0.6, 1.62, -22.0),
+    new THREE.Vector3(0.0, 1.66, -21.0),
 
-    new THREE.Vector3(-1.45, 1.52, -24.5),
-    new THREE.Vector3(0.0, 1.56, -37.0),
-    new THREE.Vector3(1.45, 1.56, -44.5),
-    new THREE.Vector3(0.0, 1.56, -57.0),
-    new THREE.Vector3(-1.45, 1.56, -64.5),
-    new THREE.Vector3(0.0, 1.56, -77.0),
-    new THREE.Vector3(1.45, 1.54, -84.5),
+    new THREE.Vector3(-0.35, 1.66, -32.0),
+    new THREE.Vector3(0.35, 1.66, -43.0),
+    new THREE.Vector3(-0.35, 1.66, -54.0),
+    new THREE.Vector3(0.35, 1.66, -65.0),
+    new THREE.Vector3(-0.35, 1.66, -76.0),
+    new THREE.Vector3(0.25, 1.66, -86.0),
+    new THREE.Vector3(0.0, 1.72, -96.0),
     new THREE.Vector3(0.0, 1.75, -106.0),
 
     new THREE.Vector3(-0.8, 1.65, -122.0),
     new THREE.Vector3(-1.2, 2.45, -135.5),
-    new THREE.Vector3(1.85, 2.4, -135.0),
+    new THREE.Vector3(1.5, 2.4, -136.0),
     new THREE.Vector3(0.85, 3.65, -152.0),
     new THREE.Vector3(0.0, 3.88, -158.0),
 
-    new THREE.Vector3(-1.1, 3.95, -162.0),
-    new THREE.Vector3(1.1, 3.98, -175.0),
-    new THREE.Vector3(0.0, 4.15, -191.0),
+    new THREE.Vector3(-1.1, 3.95, -165.0),
+    new THREE.Vector3(1.1, 3.98, -178.0),
+    new THREE.Vector3(0.0, 4.15, -193.0),
   ];
 }
 

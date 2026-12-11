@@ -20,10 +20,11 @@ interface MonumentalStatement {
 }
 
 const STATEMENTS: readonly MonumentalStatement[] = [
-  { center: 0.27, halfWidth: 0.042, text: 'STONE, NOT SILENCE.' },
-  { center: 0.44, halfWidth: 0.042, text: 'GEOMETRY OF THE COSMOS.' },
-  { center: 0.65, halfWidth: 0.042, text: 'WATERS OF MEMORY.' },
-  { center: 0.85, halfWidth: 0.042, text: 'FIVE MILLENNIA, ONE CONTINUUM.' },
+  { center: 0.22, halfWidth: 0.045, text: 'STONE, NOT SILENCE.' },
+  { center: 0.34, halfWidth: 0.045, text: 'LAMPS OF THE GOLDEN AGE.' },
+  { center: 0.45, halfWidth: 0.045, text: 'GEOMETRY OF LIGHT.' },
+  { center: 0.56, halfWidth: 0.045, text: 'THREAD OF DEFIANCE.' },
+  { center: 0.81, halfWidth: 0.045, text: 'DAWN OF THE REPUBLIC.' },
 ];
 
 const PROLOGUE_LINES: readonly string[] = [
@@ -272,15 +273,15 @@ export class EditorialOverlay {
       const inspectBtn = document.createElement('button');
       inspectBtn.type = 'button';
       inspectBtn.className = 'chapter-inspect-hint';
-      inspectBtn.dataset['cursor'] = 'INSPECT';
-      inspectBtn.textContent = `Inspect · ${epoch.artifact.name}`;
+      inspectBtn.dataset['cursor'] = 'OPEN';
+      inspectBtn.textContent = 'View Plates in Archive →';
       inspectBtn.setAttribute(
         'aria-label',
-        `Inspect ${epoch.artifact.name} from ${epoch.title}`
+        `Open archival plates from ${epoch.title}`
       );
       inspectBtn.addEventListener('click', (event: Event) => {
         event.stopPropagation();
-        this.onInspectRequest(epoch.artifact.id);
+        this.onInspectRequest(epoch.id);
       });
 
       article.append(indexEl, heading, subtitle, archEl, copy, inspectBtn);

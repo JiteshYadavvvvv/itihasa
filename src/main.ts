@@ -8,10 +8,9 @@ import {
   ScrollManager,
   SplineCamera,
 } from './core';
-import { EPOCHS, getEpochById, type EpochId } from './data';
+import { ARCHIVE_WORKS, EPOCHS, getEpochById, type EpochId } from './data';
 import {
   AllWorksOverlay,
-  ArtifactDrawer,
   CustomCursor,
   EditorialOverlay,
   Preloader,
@@ -29,8 +28,8 @@ import {
 const CHAPTER_PROGRESS: Record<ChapterKey, number> = {
   prologue: 0.0,
   gallery: 0.22,
-  'sacred-waters': 0.59,
-  exhibition: 0.83,
+  'sacred-waters': 0.67,
+  exhibition: 0.82,
 };
 
 function bootstrap(): void {
@@ -83,64 +82,30 @@ function bootstrap(): void {
     }
   };
 
-  const beginInspection = (artifactId: string): void => {
-    const handle = chambers?.getArtifactHandle(artifactId);
-    const epoch = handle?.epoch ?? EPOCHS.find((e) => e.artifact.id === artifactId);
-    const spec = handle?.spec ?? epoch?.artifact;
-    if (!spec) {
-      return;
-    }
-
-    allWorksOverlay.close();
-
-    if (handle && splineCamera) {
-      const worldPos = handle.getWorldPosition();
-      splineCamera.inspectArtifact(spec, worldPos);
-    }
-    chambers?.setActiveArtifact(spec.id);
-    scrollManager?.stop();
-    uiOverlay?.classList.add('is-inspecting');
-    artifactDrawer.open(spec, epoch);
-    editorialOverlay.announceInspection(spec);
+  const openArchiveForEpoch = (epochId: string): void => {
+    const firstMatch = ARCHIVE_WORKS.find((w) => w.epochId === epochId);
+    allWorksOverlay.open(firstMatch?.id);
   };
 
-  const endInspection = (): void => {
+  const handleEscape = (): void => {
     if (allWorksOverlay.isZoomOpen) {
       allWorksOverlay.closeZoom();
       return;
     }
     if (allWorksOverlay.isModalOpen) {
       allWorksOverlay.close();
-      return;
     }
-    const isInspecting = (splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen;
-    if (!isInspecting) {
-      return;
-    }
-    splineCamera?.exitInspection();
-    chambers?.setActiveArtifact(null);
-    scrollManager?.start();
-    uiOverlay?.classList.remove('is-inspecting');
-    artifactDrawer.close();
-    editorialOverlay.announceInspection(null);
   };
-
-  const artifactDrawer = new ArtifactDrawer({
-    onClose: endInspection,
-  });
 
   const editorialOverlay = new EditorialOverlay({
     container: scrollContainer,
     epochs: EPOCHS,
-    onInspectRequest: beginInspection,
+    onInspectRequest: openArchiveForEpoch,
   });
 
   const jumpToEpoch = (epochId: EpochId): void => {
     if (!preloader?.entered) {
       return;
-    }
-    if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
-      endInspection();
     }
     allWorksOverlay.close();
     const epoch = getEpochById(epochId);
@@ -152,9 +117,6 @@ function bootstrap(): void {
   const jumpToChapter = (chapter: ChapterKey): void => {
     if (!preloader?.entered) {
       return;
-    }
-    if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
-      endInspection();
     }
     allWorksOverlay.close();
     scrollToProgress(CHAPTER_PROGRESS[chapter]);
@@ -173,7 +135,7 @@ function bootstrap(): void {
       if (mode === 'modal') {
         if (isOpen) {
           scrollManager?.stop();
-        } else if (!artifactDrawer.isOpen && preloader?.entered) {
+        } else if (preloader?.entered) {
           scrollManager?.start();
         }
       }
@@ -198,7 +160,7 @@ function bootstrap(): void {
         void audio.toggle().catch(() => {});
       }
     },
-    onEscape: endInspection,
+    onEscape: handleEscape,
   });
 
   try {
@@ -261,7 +223,7 @@ function bootstrap(): void {
   }
 
   const syncWorldOverlays = (progress: number): void => {
-    const showWatersPoetry = progress >= 0.53 && progress < 0.675;
+    const showWatersPoetry = progress >= 0.62 && progress < 0.77;
     if (showWatersPoetry && !watersOverlayVisible) {
       watersOverlayVisible = true;
       sacredWatersOverlay.show();
@@ -280,6 +242,7 @@ function bootstrap(): void {
       onScroll: ({ progress, velocity }) => {
         splineCamera?.setProgress(progress);
         chambers?.setGateState(preloader?.entered ?? false, progress);
+        chambers?.setEraAtmosphere(progress);
         timelineHud?.updateProgress(progress);
         editorialOverlay.syncProgress(progress);
         syncWorldOverlays(progress);
@@ -353,7 +316,6 @@ function bootstrap(): void {
   }
 
   const ndc = new THREE.Vector2();
-  let lastHoveredId: string | null = null;
   let lastRippleTime = 0;
 
   const updatePointerNdc = (event: PointerEvent | MouseEvent): void => {
@@ -370,7 +332,7 @@ function bootstrap(): void {
     updatePointerNdc(event);
 
     const progress = scrollManager?.progress ?? 0;
-    if (chambers && progress >= 0.48 && progress <= 0.78) {
+    if (chambers && progress >= 0.45 && progress <= 0.78) {
       const hitWater = chambers.raycastWater(ndc, engine.camera);
       if (hitWater) {
         const nowMs = performance.now();
@@ -383,20 +345,11 @@ function bootstrap(): void {
       }
     }
 
-    if (!chambers) {
-      return;
-    }
-    const workHit = exhibitionHall?.raycastWork(ndc, engine.camera) ?? null;
-    const artifactHit = chambers.raycastArtifact(ndc, engine.camera);
-    const hoveredId = artifactHit ? artifactHit.spec.id : null;
-    chambers.setHoveredArtifact(hoveredId);
-    customCursor?.setContext(artifactHit || workHit ? 'INSPECT' : null);
-
-    if (artifactHit && hoveredId !== lastHoveredId && audio) {
-      const epochIndex = EPOCHS.indexOf(artifactHit.epoch);
-      audio.triggerArtifactBell(artifactHit.getWorldPosition(), Math.max(epochIndex, 0));
-    }
-    lastHoveredId = hoveredId;
+    const workHit =
+      exhibitionHall?.raycastWork(ndc, engine.camera) ??
+      chambers?.raycastWork(ndc, engine.camera) ??
+      null;
+    customCursor?.setContext(workHit ? 'INSPECT' : null);
   };
 
   const handleCanvasClick = (event: MouseEvent): void => {
@@ -405,30 +358,23 @@ function bootstrap(): void {
     }
     updatePointerNdc(event);
 
-    const workHit = exhibitionHall?.raycastWork(ndc, engine.camera) ?? null;
+    const workHit =
+      exhibitionHall?.raycastWork(ndc, engine.camera) ??
+      chambers?.raycastWork(ndc, engine.camera) ??
+      null;
     if (workHit) {
-      allWorksOverlay.openZoom(workHit.work);
+      allWorksOverlay.openZoomArchiveWork(workHit.work);
       return;
     }
 
     if (!chambers) {
       return;
     }
-    const hit = chambers.raycastArtifact(ndc, engine.camera);
-    if (hit) {
-      beginInspection(hit.spec.id);
-      return;
-    }
-
     const hitWater = chambers.raycastWater(ndc, engine.camera);
     if (hitWater) {
       chambers.spawnRipple(hitWater.x, hitWater.z, 0.068);
       sacredWatersOverlay.notifyRipple();
       audio?.triggerWaterRippleChime(hitWater);
-    }
-
-    if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
-      endInspection();
     }
   };
 
@@ -451,10 +397,10 @@ function bootstrap(): void {
       splineCamera?.update(delta);
       const velocity = scrollManager?.velocity ?? 0;
       const progress = scrollManager?.progress ?? 0;
-      const focusDist = splineCamera?.isInspecting ? 2.4 : 8.5;
       if (engine) {
-        engine.setAtmosphere(progress, focusDist);
+        engine.setAtmosphere(progress, 8.5);
         chambers?.setGateState(preloader?.entered ?? false, progress);
+        chambers?.setEraAtmosphere(progress);
         chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
         sacredWaters?.update(elapsed, velocity);
         audio?.update(engine.camera, velocity, progress);
@@ -485,7 +431,6 @@ function bootstrap(): void {
       sacredWatersOverlay.dispose();
       timelineHud?.dispose();
       allWorksOverlay.dispose();
-      artifactDrawer.dispose();
       editorialOverlay.dispose();
       accessibility.dispose();
       audio?.dispose();

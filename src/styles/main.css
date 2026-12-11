@@ -74,7 +74,14 @@ html.lenis body {
   z-index: var(--z-canvas);
 }
 
-/* Lightweight Visual Custom Cursor */
+/* Minimal Dot-Only Cursor */
+@media (pointer: fine) and (hover: hover) {
+  html.has-custom-cursor,
+  html.has-custom-cursor * {
+    cursor: none !important;
+  }
+}
+
 .itihasa-cursor,
 .itihasa-cursor * {
   pointer-events: none !important;
@@ -84,6 +91,7 @@ html.lenis body {
   position: fixed;
   inset: 0;
   z-index: var(--z-cursor);
+  mix-blend-mode: difference;
   opacity: 0;
   transition: opacity 200ms ease;
 }
@@ -96,68 +104,11 @@ html.lenis body {
   position: fixed;
   top: 0;
   left: 0;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   background-color: #FAF6EC;
   will-change: transform;
-  transition: background-color 180ms ease, width 180ms ease, height 180ms ease;
-}
-
-.itihasa-cursor.is-interactive .itihasa-cursor-dot {
-  width: 8px;
-  height: 8px;
-  background-color: #E6C792;
-}
-
-.itihasa-cursor.is-pressed .itihasa-cursor-dot {
-  width: 10px;
-  height: 10px;
-}
-
-.itihasa-cursor-ring {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 32px;
-  height: 32px;
-  border: 1px solid rgba(250, 246, 236, 0.34);
-  border-radius: 999px;
-  background-color: transparent;
-  will-change: transform, width, height, border-radius;
-  transition: width 220ms var(--ease-architectural),
-    height 220ms var(--ease-architectural),
-    border-radius 220ms var(--ease-architectural),
-    border-color 180ms ease,
-    background-color 180ms ease;
-}
-
-.itihasa-cursor.is-interactive .itihasa-cursor-ring {
-  border-color: #E6C792;
-  background-color: rgba(230, 199, 146, 0.08);
-}
-
-.itihasa-cursor-pill {
-  position: fixed;
-  top: 0;
-  left: 0;
-  padding: 0.18rem 0.48rem;
-  border-radius: 999px;
-  background-color: rgba(20, 17, 14, 0.9);
-  border: 1px solid rgba(230, 199, 146, 0.3);
-  color: #FAF6EC;
-  font-family: var(--font-mono);
-  font-size: 0.58rem;
-  letter-spacing: 0.16em;
-  line-height: 1;
-  white-space: nowrap;
-  opacity: 0;
-  will-change: transform, opacity;
-  transition: opacity 150ms ease;
-}
-
-.itihasa-cursor.has-pill .itihasa-cursor-pill {
-  opacity: 1;
 }
 
 /* Equalizer Sound Toggle */

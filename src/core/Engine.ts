@@ -19,11 +19,13 @@ interface AtmosphereStop {
   at: number;
   sunColor: THREE.Color;
   sunIntensity: number;
+  sunPosOffset: readonly [number, number, number];
   fogColor: THREE.Color;
   fogDensity: number;
   skyTop: THREE.Color;
   groundBounce: THREE.Color;
   fillIntensity: number;
+  blurVeil: number;
 }
 
 const PRELOADER_TWILIGHT_COLOR = new THREE.Color(0x6d647d);
@@ -34,61 +36,85 @@ const ATMOSPHERE_STOPS: readonly AtmosphereStop[] = [
     at: 0.0,
     sunColor: new THREE.Color(0xffe1b0),
     sunIntensity: 2.35,
+    sunPosOffset: [8, 13, 6],
     fogColor: new THREE.Color(0x2a2219),
-    fogDensity: 0.019,
+    fogDensity: 0.018,
     skyTop: new THREE.Color(0x745f47),
     groundBounce: new THREE.Color(0x1f1914),
     fillIntensity: 0.95,
+    blurVeil: 2.1,
   },
   {
-    at: 0.25,
-    sunColor: new THREE.Color(0xffd79e),
-    sunIntensity: 1.6,
-    fogColor: new THREE.Color(0x161310),
+    at: 0.22,
+    sunColor: new THREE.Color(0xffc67d),
+    sunIntensity: 2.1,
+    sunPosOffset: [12, 7.5, 4],
+    fogColor: new THREE.Color(0x331e15),
+    fogDensity: 0.023,
+    skyTop: new THREE.Color(0x5c3926),
+    groundBounce: new THREE.Color(0x1f130d),
+    fillIntensity: 0.78,
+    blurVeil: 2.4,
+  },
+  {
+    at: 0.34,
+    sunColor: new THREE.Color(0xffb457),
+    sunIntensity: 1.75,
+    sunPosOffset: [-10, 10.5, 5],
+    fogColor: new THREE.Color(0x24170d),
     fogDensity: 0.024,
-    skyTop: new THREE.Color(0x3e3328),
-    groundBounce: new THREE.Color(0x120f0c),
-    fillIntensity: 0.65,
+    skyTop: new THREE.Color(0x4b3421),
+    groundBounce: new THREE.Color(0x17100a),
+    fillIntensity: 0.72,
+    blurVeil: 2.3,
   },
   {
-    at: 0.48,
-    sunColor: new THREE.Color(0xf6cfa2),
-    sunIntensity: 1.55,
-    fogColor: new THREE.Color(0x181512),
-    fogDensity: 0.022,
-    skyTop: new THREE.Color(0x41362c),
-    groundBounce: new THREE.Color(0x14110e),
-    fillIntensity: 0.68,
+    at: 0.45,
+    sunColor: new THREE.Color(0xbde6da),
+    sunIntensity: 1.65,
+    sunPosOffset: [7, 15, 7],
+    fogColor: new THREE.Color(0x0e1a22),
+    fogDensity: 0.021,
+    skyTop: new THREE.Color(0x26434d),
+    groundBounce: new THREE.Color(0x091318),
+    fillIntensity: 0.78,
+    blurVeil: 2.35,
   },
   {
-    at: 0.62,
+    at: 0.56,
+    sunColor: new THREE.Color(0xf5ead6),
+    sunIntensity: 2.35,
+    sunPosOffset: [-12, 13, 4],
+    fogColor: new THREE.Color(0x1c1a17),
+    fogDensity: 0.023,
+    skyTop: new THREE.Color(0x4a453e),
+    groundBounce: new THREE.Color(0x131210),
+    fillIntensity: 0.7,
+    blurVeil: 2.25,
+  },
+  {
+    at: 0.67,
     sunColor: new THREE.Color(0xe6a168),
-    sunIntensity: 1.4,
+    sunIntensity: 1.45,
+    sunPosOffset: [6, 12, 5],
     fogColor: new THREE.Color(0x171a26),
     fogDensity: 0.014,
     skyTop: new THREE.Color(0x474f6e),
     groundBounce: new THREE.Color(0x1b171b),
-    fillIntensity: 0.92,
+    fillIntensity: 0.94,
+    blurVeil: 2.2,
   },
   {
-    at: 0.76,
-    sunColor: new THREE.Color(0xffe5bd),
-    sunIntensity: 1.8,
-    fogColor: new THREE.Color(0x7c7063),
-    fogDensity: 0.013,
-    skyTop: new THREE.Color(0xb8a892),
-    groundBounce: new THREE.Color(0x635748),
-    fillIntensity: 1.15,
-  },
-  {
-    at: 0.9,
+    at: 0.85,
     sunColor: new THREE.Color(0xfff4df),
-    sunIntensity: 2.05,
-    fogColor: new THREE.Color(0xe2d8c8),
+    sunIntensity: 2.15,
+    sunPosOffset: [9, 15, 7],
+    fogColor: new THREE.Color(0xeadfce),
     fogDensity: 0.011,
     skyTop: new THREE.Color(0xf5efe4),
     groundBounce: new THREE.Color(0xbcb1a1),
-    fillIntensity: 1.35,
+    fillIntensity: 1.38,
+    blurVeil: 1.85,
   },
 ];
 
@@ -120,6 +146,7 @@ export class Engine {
   private waterMaterial: THREE.ShaderMaterial | null = null;
   private preloaderFormT = 0;
   private isEnteredState = false;
+  private currentSunOffset = new THREE.Vector3(8, 13, 6);
 
   private rafId: number | null = null;
   private isDisposed = false;
@@ -162,11 +189,11 @@ export class Engine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(groundColor);
-    this.scene.fog = new THREE.FogExp2(groundColor, 0.019);
+    this.scene.fog = new THREE.FogExp2(groundColor, 0.018);
 
     this.envTexture = createGalleryEnvironment(this.renderer);
     this.scene.environment = this.envTexture;
-    this.scene.environmentIntensity = 0.85;
+    this.scene.environmentIntensity = 0.92;
 
     this.camera = new THREE.PerspectiveCamera(
       options.fov ?? 40,
@@ -174,7 +201,7 @@ export class Engine {
       options.near ?? 0.1,
       options.far ?? 260
     );
-    this.camera.position.set(0.1, 2.05, 11.2);
+    this.camera.position.set(0.0, 2.15, 13.6);
 
     this.fillLight = new THREE.HemisphereLight(0x745f47, 0x1f1914, 0.95);
     this.scene.add(this.fillLight);
@@ -297,18 +324,26 @@ export class Engine {
       t = 0;
     }
 
-    this.sunLight.color.copy(a.sunColor).lerp(b.sunColor, t);
-    this.sunLight.intensity = THREE.MathUtils.lerp(a.sunIntensity, b.sunIntensity, t);
-    this.fillLight.color.copy(a.skyTop).lerp(b.skyTop, t);
-    this.fillLight.groundColor.copy(a.groundBounce).lerp(b.groundBounce, t);
-    this.fillLight.intensity = THREE.MathUtils.lerp(a.fillIntensity, b.fillIntensity, t);
+    const smoothT = t * t * (3 - 2 * t);
+
+    this.sunLight.color.copy(a.sunColor).lerp(b.sunColor, smoothT);
+    this.sunLight.intensity = THREE.MathUtils.lerp(a.sunIntensity, b.sunIntensity, smoothT);
+    this.currentSunOffset.set(
+      THREE.MathUtils.lerp(a.sunPosOffset[0], b.sunPosOffset[0], smoothT),
+      THREE.MathUtils.lerp(a.sunPosOffset[1], b.sunPosOffset[1], smoothT),
+      THREE.MathUtils.lerp(a.sunPosOffset[2], b.sunPosOffset[2], smoothT)
+    );
+
+    this.fillLight.color.copy(a.skyTop).lerp(b.skyTop, smoothT);
+    this.fillLight.groundColor.copy(a.groundBounce).lerp(b.groundBounce, smoothT);
+    this.fillLight.intensity = THREE.MathUtils.lerp(a.fillIntensity, b.fillIntensity, smoothT);
 
     if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.color.copy(a.fogColor).lerp(b.fogColor, t);
-      this.scene.fog.density = THREE.MathUtils.lerp(a.fogDensity, b.fogDensity, t);
+      this.scene.fog.color.copy(a.fogColor).lerp(b.fogColor, smoothT);
+      this.scene.fog.density = THREE.MathUtils.lerp(a.fogDensity, b.fogDensity, smoothT);
     }
     if (this.scene.background instanceof THREE.Color) {
-      this.scene.background.copy(a.fogColor).lerp(b.fogColor, t);
+      this.scene.background.copy(a.fogColor).lerp(b.fogColor, smoothT);
     }
 
     const uFocus = this.dofMaterial.uniforms['uFocusDist'];
@@ -323,11 +358,7 @@ export class Engine {
       const e = this.preloaderFormT * this.preloaderFormT * (3 - 2 * this.preloaderFormT);
       this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.56, 1.08, e);
       this.sunLight.intensity = THREE.MathUtils.lerp(0.62, 2.45, e);
-      this.sunLight.color.lerpColors(
-        PRELOADER_TWILIGHT_COLOR,
-        PRELOADER_GOLD_COLOR,
-        e
-      );
+      this.sunLight.color.lerpColors(PRELOADER_TWILIGHT_COLOR, PRELOADER_GOLD_COLOR, e);
       this.fillLight.intensity = THREE.MathUtils.lerp(0.45, 1.0, e);
 
       if (uMaxBlur && typeof uMaxBlur.value === 'number') {
@@ -337,13 +368,14 @@ export class Engine {
         uAperture.value = THREE.MathUtils.lerp(0.082, 0.042, e);
       }
     } else {
+      const targetBlur = THREE.MathUtils.lerp(a.blurVeil, b.blurVeil, smoothT);
       this.renderer.toneMappingExposure = THREE.MathUtils.lerp(
         this.renderer.toneMappingExposure,
-        1.06,
+        1.07,
         0.08
       );
       if (uMaxBlur && typeof uMaxBlur.value === 'number') {
-        uMaxBlur.value = THREE.MathUtils.lerp(uMaxBlur.value, 2.2, 0.08);
+        uMaxBlur.value = THREE.MathUtils.lerp(uMaxBlur.value, targetBlur, 0.08);
       }
       if (uAperture && typeof uAperture.value === 'number') {
         uAperture.value = THREE.MathUtils.lerp(uAperture.value, 0.042, 0.08);
@@ -487,7 +519,11 @@ export class Engine {
     const delta = Math.min(rawDelta, 0.1);
     const elapsed = this.clock.elapsedTime;
 
-    this.sunLight.position.set(8, 14, this.camera.position.z + 6);
+    this.sunLight.position.set(
+      this.currentSunOffset.x,
+      this.currentSunOffset.y,
+      this.camera.position.z + this.currentSunOffset.z
+    );
     this.sunLight.target.position.set(0, 1.5, this.camera.position.z - 8);
 
     this.updateFps(rawDelta);

@@ -537,15 +537,6 @@ export class SacredWaters {
     const sandstoneMat = this.materials.createSandstoneMaterial(0xb4a48d);
     const darkBasaltMat = this.materials.createWetBasaltMaterial(0x6d6861);
 
-    const cosmosPedestal = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(1.55, 1.85, 1.15, 8)),
-      sandstoneMat
-    );
-    cosmosPedestal.position.set(3.9, 0.56, -134);
-    cosmosPedestal.castShadow = true;
-    cosmosPedestal.receiveShadow = true;
-    this.root.add(cosmosPedestal);
-
     const stepCount = 9;
     const stepGeo = this.track(createBeveledBeamGeometry(5.6, 0.24, 1.35, 0.025));
     for (let i = 0; i < stepCount; i++) {

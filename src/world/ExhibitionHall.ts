@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CURATED_WORKS, type CuratedWork } from '../data/works';
+import { ARCHIVE_WORKS, type ArchiveWork } from '../data/archiveWorks';
 import { ArtworkTexture } from './ArtworkTexture';
 import type { ProceduralMaterials } from './ProceduralMaterials';
 
@@ -61,7 +61,7 @@ function createOrnateFrameMoldingGeometry(
 }
 
 export interface ExhibitionWorkHandle {
-  work: CuratedWork;
+  work: ArchiveWork;
   texture: ArtworkTexture;
   frameGroup: THREE.Group;
   hitMesh: THREE.Mesh;
@@ -128,7 +128,7 @@ export class ExhibitionHall {
 
   private buildHallArchitecture(): void {
     const startZ = -148;
-    const length = 40;
+    const length = 44;
     const centerZ = startZ - length * 0.5;
 
     const travertineMat = this.materials.createSandstoneMaterial(0xebe3d4);
@@ -189,7 +189,7 @@ export class ExhibitionHall {
     ];
     const capGeo = this.track(new THREE.LatheGeometry(capProfile, 32));
 
-    for (let z = -150; z >= -184; z -= 8.0) {
+    for (let z = -150; z >= -188; z -= 7.6) {
       const arch = new THREE.Mesh(archGeo, wallPlasterMat);
       arch.position.set(0, this.floorY, z);
       arch.castShadow = true;
@@ -210,7 +210,7 @@ export class ExhibitionHall {
     }
 
     const endArch = new THREE.Mesh(archGeo, wallPlasterMat);
-    endArch.position.set(0, this.floorY, -187.5);
+    endArch.position.set(0, this.floorY, -191.0);
     this.root.add(endArch);
 
     const horizonGlow = new THREE.Mesh(
@@ -221,7 +221,7 @@ export class ExhibitionHall {
         })
       )
     );
-    horizonGlow.position.set(0, this.floorY + 3.0, -189.2);
+    horizonGlow.position.set(0, this.floorY + 3.0, -192.5);
     this.root.add(horizonGlow);
 
     const benchShape = new THREE.Shape();
@@ -245,7 +245,7 @@ export class ExhibitionHall {
 
     const legGeo = this.track(new THREE.CylinderGeometry(0.055, 0.04, 0.42, 16));
 
-    for (const bz of [-158, -174]) {
+    for (const bz of [-158, -176]) {
       const benchGroup = new THREE.Group();
       benchGroup.position.set(0, this.floorY, bz);
 
@@ -266,9 +266,11 @@ export class ExhibitionHall {
       this.root.add(benchGroup);
     }
 
-    const wash = new THREE.PointLight(0xfff4de, 12, 34, 1.25);
-    wash.position.set(0, this.floorY + 5.4, -167);
-    this.root.add(wash);
+    for (const lz of [-158, -174, -186]) {
+      const wash = new THREE.PointLight(0xfff4de, 10, 28, 1.3);
+      wash.position.set(0, this.floorY + 5.2, lz);
+      this.root.add(wash);
+    }
   }
 
   private buildFramedExhibition(): void {
@@ -281,6 +283,7 @@ export class ExhibitionHall {
         metalness: 0.01,
       })
     );
+    const lampBulbMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffe4b2 }));
 
     const outerMoldingGeo = this.track(
       createOrnateFrameMoldingGeometry(2.74, 2.14, 2.38, 1.78, 0.09)
@@ -298,13 +301,15 @@ export class ExhibitionHall {
     ]);
     const armGeo = this.track(new THREE.TubeGeometry(armCurve, 16, 0.014, 10, false));
     const hoodGeo = this.track(new THREE.CylinderGeometry(0.036, 0.046, 0.92, 18));
+    const bulbGeo = this.track(new THREE.CylinderGeometry(0.018, 0.018, 0.78, 12));
     const hitGeo = this.track(createBeveledBeamGeometry(2.76, 2.16, 0.32, 0.02));
     const hitMat = this.track(new THREE.MeshBasicMaterial({ visible: false }));
 
-    CURATED_WORKS.forEach((work, index) => {
+    const hallWorks = ARCHIVE_WORKS.slice(16);
+    hallWorks.forEach((work, index) => {
       const side = index % 2 === 0 ? -1 : 1;
       const bay = Math.floor(index / 2);
-      const zPos = -154 - bay * 8.0;
+      const zPos = -153.8 - bay * 7.6;
 
       const artTex = new ArtworkTexture(work);
 
@@ -344,14 +349,10 @@ export class ExhibitionHall {
       hood.position.set(0, 1.24, 0.36);
       frameGroup.add(hood);
 
-      const spotTarget = new THREE.Object3D();
-      spotTarget.position.set(0, 0, 0.08);
-      frameGroup.add(spotTarget);
-
-      const spot = new THREE.SpotLight(0xffe1ae, 9.5, 6.5, Math.PI * 0.32, 0.78, 1.5);
-      spot.position.set(0, 1.28, 0.88);
-      spot.target = spotTarget;
-      frameGroup.add(spot);
+      const bulb = new THREE.Mesh(bulbGeo, lampBulbMat);
+      bulb.rotation.z = Math.PI / 2;
+      bulb.position.set(0, 1.21, 0.35);
+      frameGroup.add(bulb);
 
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
       hitMesh.position.z = 0.1;
