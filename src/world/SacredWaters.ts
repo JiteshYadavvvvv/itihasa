@@ -1,124 +1,100 @@
 import * as THREE from 'three';
 import { SHADERS } from '../shaders';
-import {
-  createFoliageSilhouetteTexture,
-  createStoneNormalTexture,
-} from './ProceduralTextures';
+import type { ProceduralMaterials } from './ProceduralMaterials';
+import { createFoliageSilhouetteTexture } from './ProceduralTextures';
+
+function createBeveledBeamGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  bevel = 0.03
+): THREE.ExtrudeGeometry {
+  const hw = Math.max(width * 0.5 - bevel, 0.01);
+  const hh = Math.max(height * 0.5 - bevel, 0.01);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(depth - bevel * 2, 0.01),
+    bevelEnabled: true,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
 
 interface FloatingLotus {
   group: THREE.Group;
-  light: THREE.PointLight | null;
   baseX: number;
   baseY: number;
   baseZ: number;
   phase: number;
-  isDiya: boolean;
 }
 
 export class SacredWaters {
   public readonly root = new THREE.Group();
   public readonly waterMesh: THREE.Mesh;
-  public readonly waterMaterial: THREE.ShaderMaterial;
 
+  private readonly materials: ProceduralMaterials;
   private readonly disposables: Array<{ dispose(): void }> = [];
-  private readonly raycaster = new THREE.Raycaster();
-  private readonly plasterBump: THREE.Texture;
-  private readonly stoneNormal: THREE.CanvasTexture;
-  private readonly ripples: THREE.Vector4[];
+  private readonly ripplesRef: THREE.Vector4[];
   private readonly floatingItems: FloatingLotus[] = [];
   private readonly foliageMaterials: THREE.ShaderMaterial[] = [];
-  private readonly dustMaterial: THREE.ShaderMaterial;
+  private readonly waterfallMaterial: THREE.ShaderMaterial;
+  private readonly mistMaterial: THREE.ShaderMaterial;
 
-  private rippleCursor = 0;
-  private currentElapsed = 0;
+  constructor(
+    scene: THREE.Scene,
+    materials: ProceduralMaterials,
+    sharedWaterGroup: THREE.Group,
+    sharedWaterMaterial: THREE.ShaderMaterial,
+    sharedRipples: THREE.Vector4[],
+    maxDpr = 2
+  ) {
+    this.root.name = 'sacred-stepwell-baoli';
+    this.materials = materials;
+    this.ripplesRef = sharedRipples;
 
-  constructor(scene: THREE.Scene, maxDpr = 2) {
-    this.root.name = 'sacred-waters-sanctuary';
-    this.root.visible = false;
+    this.buildStepwellBasin();
+    this.buildWaterfallWeir();
 
-    const loader = new THREE.TextureLoader();
-    this.plasterBump = this.track(loader.load('/textures/plaster_bump.png'));
-    this.plasterBump.wrapS = THREE.RepeatWrapping;
-    this.plasterBump.wrapT = THREE.RepeatWrapping;
-    this.plasterBump.repeat.set(4, 4);
-
-    this.stoneNormal = this.track(createStoneNormalTexture(512));
-    this.ripples = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -100, 0));
-
-    this.buildTwilightSky();
-    this.buildStepwellKund();
-
-    const waterGeo = this.track(new THREE.PlaneGeometry(22, 22, 96, 96));
-    this.waterMaterial = this.track(
-      new THREE.ShaderMaterial({
-        vertexShader: SHADERS.waterVert,
-        fragmentShader: SHADERS.waterFrag,
-        uniforms: {
-          uTime: { value: 0 },
-          uRippleAmplitude: { value: 0.022 },
-          uReflectionMatrix: { value: new THREE.Matrix4() },
-          uReflectionMap: { value: null },
-          uHasReflection: { value: 0 },
-          uRipples: { value: this.ripples },
-          uDeepColor: { value: new THREE.Color(0x10161c) },
-          uCausticColor: { value: new THREE.Color(0xf0c27d) },
-          uEdgeColor: { value: new THREE.Color(0x6e5440) },
-        },
-        transparent: true,
-      })
-    );
-
-    this.waterMesh = new THREE.Mesh(waterGeo, this.waterMaterial);
+    const pondGeo = this.track(new THREE.PlaneGeometry(22, 42, 88, 120));
+    this.waterMesh = new THREE.Mesh(pondGeo, sharedWaterMaterial);
     this.waterMesh.rotation.x = -Math.PI / 2;
-    this.waterMesh.position.set(0, 0.04, 0);
-    this.waterMesh.name = 'sacred-waters-pond';
-    this.root.add(this.waterMesh);
+    this.waterMesh.position.set(0, 0.04, -117);
+    this.waterMesh.name = 'stepwell-lotus-pond';
+    sharedWaterGroup.add(this.waterMesh);
+
+    this.waterfallMaterial = this.buildWaterfallCurtain();
+    this.mistMaterial = this.buildWaterfallMist(maxDpr);
 
     this.buildLotusesAndDiyas();
     this.buildDuskFoliage();
-    this.dustMaterial = this.buildDuskMotes(maxDpr);
+    this.buildCosmosTerraceAndAscent();
 
     scene.add(this.root);
   }
 
-  public getWaterSurface(): {
-    mesh: THREE.Mesh;
-    material: THREE.ShaderMaterial;
-    height: number;
-  } {
-    return {
-      mesh: this.waterMesh,
-      material: this.waterMaterial,
-      height: 0.04,
-    };
-  }
-
-  public raycastWater(
-    ndc: THREE.Vector2,
-    camera: THREE.Camera
-  ): THREE.Vector3 | null {
-    this.raycaster.setFromCamera(ndc, camera);
-    const hits = this.raycaster.intersectObject(this.waterMesh, false);
-    return hits[0]?.point ?? null;
-  }
-
-  public spawnRipple(worldX: number, worldZ: number, strength = 0.048): void {
-    const slot = this.ripples[this.rippleCursor];
-    if (slot) {
-      slot.set(worldX, worldZ, this.currentElapsed, strength);
+  public update(elapsed: number, scrollVelocity: number): void {
+    if (this.waterfallMaterial.uniforms['uTime']) {
+      this.waterfallMaterial.uniforms['uTime'].value = elapsed;
     }
-    this.rippleCursor = (this.rippleCursor + 1) % this.ripples.length;
-  }
-
-  public update(elapsed: number): void {
-    this.currentElapsed = elapsed;
-
-    if (this.waterMaterial.uniforms['uTime']) {
-      this.waterMaterial.uniforms['uTime'].value = elapsed;
+    if (this.waterfallMaterial.uniforms['uScrollVelocity']) {
+      this.waterfallMaterial.uniforms['uScrollVelocity'].value = scrollVelocity;
     }
-    if (this.dustMaterial.uniforms['uTime']) {
-      this.dustMaterial.uniforms['uTime'].value = elapsed;
+    if (this.mistMaterial.uniforms['uTime']) {
+      this.mistMaterial.uniforms['uTime'].value = elapsed;
     }
+    if (this.mistMaterial.uniforms['uScrollVelocity']) {
+      this.mistMaterial.uniforms['uScrollVelocity'].value = scrollVelocity;
+    }
+
     for (const mat of this.foliageMaterials) {
       if (mat.uniforms['uTime']) {
         mat.uniforms['uTime'].value = elapsed;
@@ -126,12 +102,12 @@ export class SacredWaters {
     }
 
     for (const item of this.floatingItems) {
-      const bob = Math.sin(elapsed * 1.15 + item.phase) * 0.015;
+      const bob = Math.sin(elapsed * 1.15 + item.phase) * 0.014;
       let rippleLift = 0;
       let tiltX = Math.sin(elapsed * 0.8 + item.phase) * 0.03;
       let tiltZ = Math.cos(elapsed * 0.7 + item.phase) * 0.03;
 
-      for (const rp of this.ripples) {
+      for (const rp of this.ripplesRef) {
         if (rp.w <= 0.001) continue;
         const age = elapsed - rp.z;
         if (age < 0 || age > 4.2) continue;
@@ -151,10 +127,6 @@ export class SacredWaters {
       item.group.position.y = item.baseY + bob + rippleLift;
       item.group.rotation.x = tiltX;
       item.group.rotation.z = tiltZ;
-
-      if (item.light) {
-        item.light.intensity = 1.85 + Math.sin(elapsed * 4.8 + item.phase) * 0.32;
-      }
     }
   }
 
@@ -173,41 +145,7 @@ export class SacredWaters {
     return resource;
   }
 
-  private createStoneMaterial(color: number, roughness = 0.86): THREE.MeshStandardMaterial {
-    return this.track(
-      new THREE.MeshStandardMaterial({
-        color,
-        roughness,
-        metalness: 0.04,
-        bumpMap: this.plasterBump,
-        bumpScale: 0.022,
-        normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.45, 0.45),
-      })
-    );
-  }
-
-  private buildTwilightSky(): void {
-    const skyGeo = this.track(new THREE.SphereGeometry(140, 24, 16));
-    const skyMat = this.track(
-      new THREE.ShaderMaterial({
-        vertexShader: SHADERS.skyVert,
-        fragmentShader: SHADERS.skyFrag,
-        uniforms: {
-          uZenithColor: { value: new THREE.Color(0x161928) },
-          uHorizonColor: { value: new THREE.Color(0x6d4a41) },
-          uSunColor: { value: new THREE.Color(0xe6a168) },
-          uSunDir: { value: new THREE.Vector3(0.22, 0.14, -0.95) },
-        },
-        side: THREE.BackSide,
-        depthWrite: false,
-      })
-    );
-    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
-    this.root.add(skyMesh);
-  }
-
-  private createPavilionArchGeometry(
+  private createArchGeometry(
     outerHalfW: number,
     outerH: number,
     openingHalfW: number,
@@ -235,81 +173,219 @@ export class SacredWaters {
       new THREE.ExtrudeGeometry(shape, {
         depth,
         bevelEnabled: true,
-        bevelSize: 0.025,
-        bevelThickness: 0.025,
+        bevelSize: 0.028,
+        bevelThickness: 0.028,
         bevelSegments: 2,
         curveSegments: 28,
       })
     );
   }
 
-  private buildStepwellKund(): void {
-    const stoneMat = this.createStoneMaterial(0x6a5a48, 0.88);
-    const darkStoneMat = this.createStoneMaterial(0x4a3e32, 0.9);
-    const terracottaMat = this.createStoneMaterial(0x8a482d, 0.84);
+  private buildStepwellBasin(): void {
+    const sandstoneMat = this.materials.createSandstoneMaterial(0x9b8264);
+    const darkBasaltMat = this.materials.createWetBasaltMaterial(0x746d66);
+    const terracottaMat = this.materials.createTerracottaMaterial();
+
+    const subFloor = new THREE.Mesh(
+      this.track(new THREE.PlaneGeometry(34, 52)),
+      darkBasaltMat
+    );
+    subFloor.rotation.x = -Math.PI / 2;
+    subFloor.position.set(0, -0.05, -118);
+    subFloor.receiveShadow = true;
+    this.root.add(subFloor);
 
     for (let tier = 0; tier < 4; tier++) {
-      const innerSpan = 20.5 + tier * 1.9;
-      const stepY = tier * 0.36;
-      const wallThick = 1.1;
-      const h = 0.45 + tier * 0.28;
+      const xHalf = 10.6 + tier * 1.45;
+      const stepY = tier * 0.42;
+      const wallThick = 1.25;
+      const wallH = 0.5 + tier * 0.32;
 
-      const northSouthGeo = this.track(new THREE.BoxGeometry(innerSpan + wallThick * 2, h, wallThick));
-      const eastWestGeo = this.track(new THREE.BoxGeometry(wallThick, h, innerSpan));
-
-      for (const zSign of [-1, 1]) {
-        const wall = new THREE.Mesh(northSouthGeo, tier % 2 === 0 ? stoneMat : darkStoneMat);
-        wall.position.set(0, stepY, zSign * (innerSpan * 0.5 + wallThick * 0.5));
-        wall.castShadow = true;
-        wall.receiveShadow = true;
-        this.root.add(wall);
-      }
-
+      const sideGeo = this.track(
+        createBeveledBeamGeometry(wallThick, wallH, 42 + tier * 2.2, 0.03)
+      );
       for (const xSign of [-1, 1]) {
-        const wall = new THREE.Mesh(eastWestGeo, tier % 2 === 0 ? darkStoneMat : stoneMat);
-        wall.position.set(xSign * (innerSpan * 0.5 + wallThick * 0.5), stepY, 0);
+        const wall = new THREE.Mesh(sideGeo, tier % 2 === 0 ? sandstoneMat : darkBasaltMat);
+        wall.position.set(xSign * (xHalf + wallThick * 0.5), stepY + wallH * 0.5 - 0.1, -117);
         wall.castShadow = true;
         wall.receiveShadow = true;
         this.root.add(wall);
       }
-    }
 
-    const pavilionGeo = this.createPavilionArchGeometry(2.3, 4.4, 1.45, 2.2, 3.65, 0.52);
-    for (const px of [-5.2, 0, 5.2]) {
-      const pavilion = new THREE.Mesh(pavilionGeo, stoneMat);
-      pavilion.position.set(px, 0.85, -11.4);
-      pavilion.castShadow = true;
-      pavilion.receiveShadow = true;
-      this.root.add(pavilion);
-
-      const lantern = new THREE.PointLight(0xffbd6b, 5.5, 16, 1.6);
-      lantern.position.set(px, 2.7, -10.8);
-      this.root.add(lantern);
-    }
-
-    const sidePavilionGeo = this.createPavilionArchGeometry(2.2, 4.1, 1.35, 2.0, 3.4, 0.48);
-    for (const side of [-1, 1]) {
-      for (const pz of [-5.2, 0, 5.2]) {
-        const sideArch = new THREE.Mesh(sidePavilionGeo, darkStoneMat);
-        sideArch.position.set(side * 11.4, 0.85, pz);
-        sideArch.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-        sideArch.castShadow = true;
-        sideArch.receiveShadow = true;
-        this.root.add(sideArch);
+      const throatWingGeo = this.track(createBeveledBeamGeometry(xHalf - 2.0, wallH, wallThick, 0.03));
+      for (const xSign of [-1, 1]) {
+        const wing = new THREE.Mesh(throatWingGeo, tier % 2 === 0 ? darkBasaltMat : sandstoneMat);
+        wing.position.set(
+          xSign * (2.25 + (xHalf - 2.0) * 0.5),
+          stepY + wallH * 0.5 - 0.1,
+          -96 - tier * 0.8
+        );
+        wing.castShadow = true;
+        wing.receiveShadow = true;
+        this.root.add(wing);
       }
-      const sideLantern = new THREE.PointLight(0xffb463, 4.2, 16, 1.7);
-      sideLantern.position.set(side * 10.6, 2.5, 0);
-      this.root.add(sideLantern);
     }
 
-    const ghatPillarGeo = this.track(new THREE.BoxGeometry(0.65, 1.45, 0.65));
-    for (const gx of [-8.8, -3.2, 3.2, 8.8]) {
-      const pier = new THREE.Mesh(ghatPillarGeo, terracottaMat);
-      pier.position.set(gx, 0.5, -9.8);
-      pier.castShadow = true;
-      pier.receiveShadow = true;
-      this.root.add(pier);
+    const sidePavilionGeo = this.createArchGeometry(2.8, 4.8, 1.75, 2.5, 4.1, 0.52);
+    for (const side of [-1, 1]) {
+      for (const pz of [-104, -114, -124]) {
+        const arch = new THREE.Mesh(sidePavilionGeo, sandstoneMat);
+        arch.position.set(side * 11.4, 1.1, pz);
+        arch.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+        arch.castShadow = true;
+        arch.receiveShadow = true;
+        this.root.add(arch);
+      }
     }
+
+    const chhatriPillarGeo = this.track(new THREE.CylinderGeometry(0.24, 0.3, 2.8, 8));
+    const domeProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.85, 0),
+      new THREE.Vector2(0.8, 0.35),
+      new THREE.Vector2(0.54, 0.72),
+      new THREE.Vector2(0.14, 0.96),
+      new THREE.Vector2(0.04, 1.15),
+      new THREE.Vector2(0.001, 1.3),
+    ];
+    const chhatriDomeGeo = this.track(new THREE.LatheGeometry(domeProfile, 32));
+
+    for (const [cx, cz] of [
+      [-9.8, -100],
+      [9.8, -100],
+      [-9.8, -133],
+    ] as Array<[number, number]>) {
+      const pGroup = new THREE.Group();
+      pGroup.position.set(cx, 0.85, cz);
+      const col = new THREE.Mesh(chhatriPillarGeo, terracottaMat);
+      col.position.y = 1.4;
+      col.castShadow = true;
+      pGroup.add(col);
+      const dome = new THREE.Mesh(chhatriDomeGeo, sandstoneMat);
+      dome.position.y = 2.8;
+      dome.castShadow = true;
+      pGroup.add(dome);
+      this.root.add(pGroup);
+    }
+
+    const lantern = new THREE.PointLight(0xffb86b, 4.5, 28, 1.4);
+    lantern.position.set(0, 5.2, -118);
+    this.root.add(lantern);
+  }
+
+  private buildWaterfallWeir(): void {
+    const sandstoneMat = this.materials.createSandstoneMaterial(0x8c7356);
+    const basaltMat = this.materials.createWetBasaltMaterial(0x524c46);
+
+    const weirWall = new THREE.Mesh(
+      this.track(createBeveledBeamGeometry(7.2, 9.6, 1.6, 0.04)),
+      basaltMat
+    );
+    weirWall.position.set(-1.4, 4.7, -138.8);
+    weirWall.castShadow = true;
+    weirWall.receiveShadow = true;
+    this.root.add(weirWall);
+
+    for (let s = 0; s < 3; s++) {
+      const ledge = new THREE.Mesh(
+        this.track(createBeveledBeamGeometry(5.6 + s * 0.45, 0.42, 0.9, 0.03)),
+        sandstoneMat
+      );
+      ledge.position.set(-1.4, 8.8 - s * 2.6, -137.7 + s * 0.22);
+      ledge.castShadow = true;
+      ledge.receiveShadow = true;
+      this.root.add(ledge);
+    }
+
+    const weirArch = new THREE.Mesh(
+      this.createArchGeometry(4.4, 9.8, 2.75, 5.6, 8.6, 0.72),
+      sandstoneMat
+    );
+    weirArch.position.set(-1.4, 0.05, -137.9);
+    weirArch.castShadow = true;
+    weirArch.receiveShadow = true;
+    this.root.add(weirArch);
+
+    const waterSpotTarget = new THREE.Object3D();
+    waterSpotTarget.position.set(-1.4, 1.2, -135.4);
+    this.root.add(waterSpotTarget);
+
+    const waterSpot = new THREE.SpotLight(0xffcf94, 18, 22, Math.PI * 0.28, 0.78, 1.3);
+    waterSpot.position.set(2.5, 8.5, -128);
+    waterSpot.target = waterSpotTarget;
+    this.root.add(waterSpot);
+  }
+
+  private buildWaterfallCurtain(): THREE.ShaderMaterial {
+    const geo = this.track(new THREE.PlaneGeometry(5.1, 8.9, 36, 48));
+    const mat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.waterfallVert,
+        fragmentShader: SHADERS.waterfallFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uScrollVelocity: { value: 0 },
+          uWaterColor: { value: new THREE.Color(0x28434a) },
+          uFoamColor: { value: new THREE.Color(0xefe8da) },
+          uRimColor: { value: new THREE.Color(0xffcfa0) },
+        },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(-1.4, 4.45, -137.1);
+    mesh.name = 'stepwell-waterfall';
+    this.root.add(mesh);
+
+    return mat;
+  }
+
+  private buildWaterfallMist(maxDpr: number): THREE.ShaderMaterial {
+    const count = 140;
+    const positions = new Float32Array(count * 3);
+    const scales = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const speeds = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = -1.4 + (Math.random() - 0.5) * 5.2;
+      positions[i * 3 + 1] = 0.2 + Math.random() * 1.1;
+      positions[i * 3 + 2] = -135.4 + (Math.random() - 0.5) * 2.8;
+
+      scales[i] = 0.8 + Math.random() * 1.4;
+      phases[i] = Math.random();
+      speeds[i] = 0.4 + Math.random() * 0.5;
+    }
+
+    const geo = this.track(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+
+    const mat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.mistParticlesVert,
+        fragmentShader: SHADERS.mistParticlesFrag,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, maxDpr) },
+          uScrollVelocity: { value: 0 },
+          uMistColor: { value: new THREE.Color(0xe6dfd3) },
+        },
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+
+    const mistPoints = new THREE.Points(geo, mat);
+    mistPoints.name = 'waterfall-mist';
+    this.root.add(mistPoints);
+
+    return mat;
   }
 
   private buildLotusesAndDiyas(): void {
@@ -334,45 +410,39 @@ export class SacredWaters {
         metalness: 0.04,
       })
     );
-    const bowlMat = this.createStoneMaterial(0x8e492e, 0.78);
+    const bowlMat = this.materials.createTerracottaMaterial();
     const flameMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffd584 }));
 
     const padShape = new THREE.Shape();
-    padShape.absarc(0, 0, 0.32, 0.25, Math.PI * 2 - 0.25, false);
+    padShape.absarc(0, 0, 0.34, 0.25, Math.PI * 2 - 0.25, false);
     padShape.lineTo(0, 0);
     padShape.closePath();
     const padGeo = this.track(new THREE.ShapeGeometry(padShape, 20));
 
     const petalShape = new THREE.Shape();
     petalShape.moveTo(0, 0);
-    petalShape.quadraticCurveTo(0.08, 0.08, 0, 0.2);
+    petalShape.quadraticCurveTo(0.08, 0.08, 0, 0.22);
     petalShape.quadraticCurveTo(-0.08, 0.08, 0, 0);
     const petalGeo = this.track(new THREE.ShapeGeometry(petalShape, 8));
 
-    const bowlGeo = this.track(new THREE.CylinderGeometry(0.12, 0.075, 0.05, 12));
+    const bowlGeo = this.track(new THREE.CylinderGeometry(0.12, 0.075, 0.05, 16));
     const flameGeo = this.track(new THREE.OctahedronGeometry(0.03, 0));
 
     const positions: Array<[number, number, boolean]> = [
-      [-3.8, 2.2, true],
-      [-2.1, -1.6, false],
-      [2.6, 1.4, true],
-      [4.2, -2.5, false],
-      [-0.8, 3.6, false],
-      [0.9, -3.4, true],
-      [-5.2, -4.2, true],
-      [5.5, 3.2, false],
-      [-6.4, 0.4, false],
-      [6.2, -0.8, true],
-      [-3.1, -5.8, false],
-      [3.4, -6.2, true],
-      [-1.4, -7.2, false],
-      [1.8, 5.4, true],
-      [-4.8, 5.2, false],
-      [4.8, 5.6, true],
-      [0.2, -0.6, true],
-      [-7.2, -6.5, false],
-      [7.1, -5.4, true],
-      [-1.2, 6.6, false],
+      [-4.2, -104, true],
+      [-2.4, -108, false],
+      [3.1, -106, true],
+      [4.8, -112, false],
+      [-5.6, -115, true],
+      [2.2, -118, true],
+      [-3.5, -122, false],
+      [5.4, -124, true],
+      [-6.1, -127, false],
+      [-2.1, -129, true],
+      [1.8, -130, false],
+      [5.2, -117, false],
+      [-4.6, -132, true],
+      [0.4, -114, false],
     ];
 
     positions.forEach(([x, z, isDiya], idx) => {
@@ -384,8 +454,6 @@ export class SacredWaters {
       pad.rotation.z = idx * 0.9;
       group.add(pad);
 
-      let light: THREE.PointLight | null = null;
-
       if (isDiya) {
         const bowl = new THREE.Mesh(bowlGeo, bowlMat);
         bowl.position.y = 0.025;
@@ -395,12 +463,6 @@ export class SacredWaters {
         flame.scale.set(0.7, 1.55, 0.7);
         flame.position.y = 0.065;
         group.add(flame);
-
-        if (idx % 2 === 0) {
-          light = new THREE.PointLight(0xffc672, 1.85, 7.5, 1.9);
-          light.position.y = 0.16;
-          group.add(light);
-        }
       } else {
         for (let p = 0; p < 8; p++) {
           const angle = (p / 8) * Math.PI * 2;
@@ -424,12 +486,10 @@ export class SacredWaters {
       this.root.add(group);
       this.floatingItems.push({
         group,
-        light,
         baseX: x,
         baseY: 0.055,
         baseZ: z,
         phase: idx * 1.15,
-        isDiya,
       });
     });
   }
@@ -440,8 +500,9 @@ export class SacredWaters {
     const planeGeo = this.track(new THREE.PlaneGeometry(5.8, 4.8, 8, 12));
 
     const spots: Array<{ x: number; y: number; z: number; rotY: number; side: 'left' | 'right' }> = [
-      { x: -5.8, y: 3.7, z: 3.4, rotY: 0.22, side: 'left' },
-      { x: 5.8, y: 3.8, z: 3.0, rotY: -0.24, side: 'right' },
+      { x: -6.2, y: 3.9, z: -102, rotY: 0.22, side: 'left' },
+      { x: 6.2, y: 4.0, z: -106, rotY: -0.24, side: 'right' },
+      { x: -5.8, y: 4.2, z: -128, rotY: 0.18, side: 'left' },
     ];
 
     spots.forEach((s, idx) => {
@@ -456,7 +517,7 @@ export class SacredWaters {
             uMap: { value: s.side === 'left' ? leftTex : rightTex },
             uSilhouetteColor: { value: new THREE.Color(0x141518) },
             uRimColor: { value: new THREE.Color(0xc88e60) },
-            uOpacity: { value: 0.88 },
+            uOpacity: { value: 0.86 },
           },
           transparent: true,
           depthWrite: false,
@@ -472,49 +533,47 @@ export class SacredWaters {
     });
   }
 
-  private buildDuskMotes(maxDpr: number): THREE.ShaderMaterial {
-    const count = 180;
-    const positions = new Float32Array(count * 3);
-    const scales = new Float32Array(count);
-    const phases = new Float32Array(count);
-    const speeds = new Float32Array(count);
+  private buildCosmosTerraceAndAscent(): void {
+    const sandstoneMat = this.materials.createSandstoneMaterial(0xb4a48d);
+    const darkBasaltMat = this.materials.createWetBasaltMaterial(0x6d6861);
 
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 18;
-      positions[i * 3 + 1] = Math.random() * 4.2 + 0.25;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 18;
+    const cosmosPedestal = new THREE.Mesh(
+      this.track(new THREE.CylinderGeometry(1.55, 1.85, 1.15, 8)),
+      sandstoneMat
+    );
+    cosmosPedestal.position.set(3.9, 0.56, -134);
+    cosmosPedestal.castShadow = true;
+    cosmosPedestal.receiveShadow = true;
+    this.root.add(cosmosPedestal);
 
-      scales[i] = 0.45 + Math.random() * 0.85;
-      phases[i] = Math.random() * Math.PI * 2;
-      speeds[i] = 0.22 + Math.random() * 0.35;
+    const stepCount = 9;
+    const stepGeo = this.track(createBeveledBeamGeometry(5.6, 0.24, 1.35, 0.025));
+    for (let i = 0; i < stepCount; i++) {
+      const t = i / (stepCount - 1);
+      const step = new THREE.Mesh(stepGeo, i % 2 === 0 ? sandstoneMat : darkBasaltMat);
+      step.position.set(3.2, 0.15 + t * 1.68, -137.5 - i * 1.25);
+      step.castShadow = true;
+      step.receiveShadow = true;
+      this.root.add(step);
     }
 
-    const geometry = this.track(new THREE.BufferGeometry());
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
-    geometry.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-    geometry.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
-
-    const material = this.track(
-      new THREE.ShaderMaterial({
-        vertexShader: SHADERS.dustMotesVert,
-        fragmentShader: SHADERS.dustMotesFrag,
-        uniforms: {
-          uTime: { value: 0 },
-          uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, maxDpr) },
-          uScrollVelocity: { value: 0 },
-          uDustColor: { value: new THREE.Color(0xffdba8) },
-          uAccentColor: { value: new THREE.Color(0xe6a168) },
-        },
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-
-    const points = new THREE.Points(geometry, material);
-    this.root.add(points);
-    return material;
+    const balusterProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.11, 0),
+      new THREE.Vector2(0.08, 0.24),
+      new THREE.Vector2(0.13, 0.52),
+      new THREE.Vector2(0.075, 0.8),
+      new THREE.Vector2(0.12, 0.96),
+      new THREE.Vector2(0.001, 1.02),
+    ];
+    const balusterGeo = this.track(new THREE.LatheGeometry(balusterProfile, 24));
+    for (let i = 0; i < 5; i++) {
+      for (const sideX of [0.55, 5.85]) {
+        const b = new THREE.Mesh(balusterGeo, sandstoneMat);
+        b.position.set(sideX, 0.25 + (i / 4) * 1.68, -137.8 - i * 2.4);
+        b.castShadow = true;
+        this.root.add(b);
+      }
+    }
   }
 }
-

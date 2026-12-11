@@ -99,11 +99,14 @@
 
       <div id="ui-overlay" class="ui-overlay in-prologue">
         <header class="hud-header">
-          <nav class="hud-nav-left" aria-label="Gallery Sections">
-            <button id="nav-gallery" class="hud-nav-link is-active" type="button" data-cursor="OPEN">
+          <nav class="hud-nav-left" aria-label="Gallery Chapters">
+            <button id="nav-prologue" class="hud-nav-link is-active" type="button" data-cursor="SCROLL">
+              Prologue
+            </button>
+            <button id="nav-gallery" class="hud-nav-link" type="button" data-cursor="SCROLL">
               Gallery
             </button>
-            <button id="nav-waters" class="hud-nav-link" type="button" data-cursor="OPEN">
+            <button id="nav-waters" class="hud-nav-link" type="button" data-cursor="SCROLL">
               Sacred Waters
             </button>
           </nav>
@@ -113,11 +116,14 @@
             <span class="hud-wordmark-sub">5,000 Years</span>
           </div>
 
-          <div class="hud-nav-right">
+          <nav class="hud-nav-right" aria-label="Exhibition Navigation">
+            <button id="nav-exhibition" class="hud-nav-link" type="button" data-cursor="SCROLL">
+              Exhibition
+            </button>
             <button id="nav-all-works" class="hud-nav-link" type="button" data-cursor="OPEN">
               All Works
             </button>
-          </div>
+          </nav>
 
           <div class="hud-progress-track" aria-hidden="true">
             <div id="hud-progress-fill" class="hud-progress-fill"></div>
@@ -245,18 +251,91 @@
           </button>
         </aside>
 
-        <aside id="all-works-panel" class="all-works-panel" hidden aria-label="All Works Curatorial View">
-          <header class="all-works-header">
-            <div class="all-works-heading-group">
-              <span class="all-works-eyebrow">ACT III · CURATED EXHIBITION · 2500 BCE — 2023 CE</span>
-              <h2 class="all-works-heading">All Works</h2>
+        <aside
+          id="all-works-panel"
+          class="all-works-panel"
+          hidden
+          aria-label="Curated Photographic Archive Exhibition"
+        >
+          <header class="archive-header">
+            <div class="archive-headline">
+              <div id="archive-year" class="archive-year">2500 BCE</div>
+              <div class="archive-title-block">
+                <h2 id="archive-title" class="archive-title">Great Bath &amp; Citadel of Mohenjo-daro</h2>
+                <p id="archive-meta" class="archive-meta">Mohenjo-daro, Indus Basin · Epoch I</p>
+              </div>
             </div>
-            <button id="all-works-close" class="all-works-close" type="button" data-cursor="OPEN">
-              Close [ESC]
-            </button>
+
+            <div class="archive-header-right">
+              <span id="archive-counter" class="archive-counter">No. 01 of 14</span>
+              <button id="all-works-close" class="all-works-close" type="button" data-cursor="OPEN">
+                Close [ESC]
+              </button>
+            </div>
           </header>
 
-          <div id="all-works-grid" class="all-works-grid"></div>
+          <div class="archive-perspective-stage">
+            <button
+              id="archive-prev-btn"
+              class="archive-arrow archive-arrow-prev"
+              type="button"
+              data-cursor="OPEN"
+              aria-label="Previous Work"
+            >
+              ←
+            </button>
+
+            <div id="archive-perspective-track" class="archive-perspective-track"></div>
+
+            <button
+              id="archive-next-btn"
+              class="archive-arrow archive-arrow-next"
+              type="button"
+              data-cursor="OPEN"
+              aria-label="Next Work"
+            >
+              →
+            </button>
+          </div>
+
+          <div class="archive-bottom">
+            <div class="archive-ruler-wrap">
+              <div class="archive-ruler-bounds">
+                <span>2600 BCE</span>
+                <span>CHRONOLOGICAL ARCHIVE · DRAG OR CLICK TICKS</span>
+                <span>PRESENT</span>
+              </div>
+              <div id="archive-ruler" class="archive-ruler" role="slider" aria-label="Chronological Timeline Ruler">
+                <div class="archive-ruler-hairline" aria-hidden="true"></div>
+                <div id="archive-ruler-needle" class="archive-ruler-needle" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <footer class="archive-footer">
+              <span class="archive-credit">
+                ITIHASA · Public-Domain Archival Plates (Wikimedia Commons)
+              </span>
+              <div class="archive-footer-actions">
+                <a
+                  class="archive-github"
+                  href="https://github.com/jiteshyadav/itihasa"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-cursor="OPEN"
+                >
+                  GitHub ↗
+                </a>
+                <button
+                  id="archive-return-btn"
+                  class="archive-return-btn"
+                  type="button"
+                  data-cursor="SCROLL"
+                >
+                  Return to Entrance ↑
+                </button>
+              </div>
+            </footer>
+          </div>
         </aside>
 
         <div
@@ -300,47 +379,6 @@
             </div>
           </div>
         </div>
-
-        <section id="epilogue-overlay" class="epilogue-overlay" aria-hidden="true" aria-label="Ending Epilogue">
-          <div class="epilogue-content">
-            <p class="epilogue-eyebrow">ACT III · EXHIBITION HALL</p>
-            <h2 class="epilogue-title">FIVE MILLENNIA,<br />ONE CONTINUUM.</h2>
-            <p class="epilogue-subtitle">
-              Click any framed plate along the hall walls to inspect it, open the full curatorial index, or revisit any era below.
-            </p>
-
-            <div class="epilogue-actions">
-              <button id="epilogue-open-works" class="epilogue-primary-btn" type="button" data-cursor="OPEN">
-                Open All Works
-              </button>
-              <button id="epilogue-return" class="epilogue-return-btn" type="button" data-cursor="SCROLL">
-                Return to Entrance
-              </button>
-            </div>
-
-            <nav class="epilogue-era-links" aria-label="Jump to Era">
-              <button type="button" class="epilogue-link" data-jump-epoch="indus-valley" data-cursor="SCROLL">I · Indus Valley</button>
-              <button type="button" class="epilogue-link" data-jump-epoch="classical-golden-age" data-cursor="SCROLL">II · Classical &amp; Gupta</button>
-              <button type="button" class="epilogue-link" data-jump-epoch="sultanate-mughal" data-cursor="SCROLL">III · Sultanate &amp; Mughal</button>
-              <button type="button" class="epilogue-link" data-jump-epoch="resistance-swaraj" data-cursor="SCROLL">IV · Swaraj</button>
-              <button type="button" class="epilogue-link" data-jump-epoch="republic-cosmos" data-cursor="SCROLL">V · Republic</button>
-              <button type="button" id="epilogue-waters-link" class="epilogue-link" data-cursor="OPEN">Sacred Waters</button>
-            </nav>
-
-            <footer class="epilogue-footer">
-              <span>ITIHASA — Open Architectural &amp; Historical Monograph</span>
-              <a
-                class="epilogue-github"
-                href="https://github.com/jiteshyadav/itihasa"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-cursor="OPEN"
-              >
-                GitHub Repository ↗
-              </a>
-            </footer>
-          </div>
-        </section>
 
         <main id="scroll-container" class="scroll-container"></main>
       </div>

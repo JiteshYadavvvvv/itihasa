@@ -8,7 +8,7 @@ import {
   ScrollManager,
   SplineCamera,
 } from './core';
-import { EPOCHS, type EpochId } from './data';
+import { EPOCHS, getEpochById, type EpochId } from './data';
 import {
   AllWorksOverlay,
   ArtifactDrawer,
@@ -17,20 +17,26 @@ import {
   Preloader,
   SacredWatersOverlay,
   TimelineHUD,
+  type ChapterKey,
 } from './ui';
 import {
-  ArtworkTexture,
   Chambers,
   ExhibitionHall,
+  ProceduralMaterials,
   SacredWaters,
 } from './world';
+
+const CHAPTER_PROGRESS: Record<ChapterKey, number> = {
+  prologue: 0.015,
+  gallery: 0.22,
+  'sacred-waters': 0.59,
+  exhibition: 0.83,
+};
 
 function bootstrap(): void {
   const canvas = document.getElementById('itihasa-canvas');
   const scrollContainer = document.getElementById('scroll-container');
   const uiOverlay = document.getElementById('ui-overlay');
-  const navGalleryBtn = document.getElementById('nav-gallery');
-  const navWatersBtn = document.getElementById('nav-waters');
 
   if (!scrollContainer) {
     throw new Error('ITIHASA: #scroll-container element not found.');
@@ -46,9 +52,10 @@ function bootstrap(): void {
   }
 
   let engine: Engine | null = null;
+  let materials: ProceduralMaterials | null = null;
   let chambers: Chambers | null = null;
-  let exhibitionHall: ExhibitionHall | null = null;
   let sacredWaters: SacredWaters | null = null;
+  let exhibitionHall: ExhibitionHall | null = null;
   let splineCamera: SplineCamera | null = null;
   let audio: SpatialAudioDirector | null = null;
   let scrollManager: ScrollManager | null = null;
@@ -56,14 +63,27 @@ function bootstrap(): void {
   let debugGui: DebugGUI | null = null;
   let preloader: Preloader | null = null;
 
-  let activeMode: 'gallery' | 'sacred-waters' = 'gallery';
+  let watersOverlayVisible = false;
 
   const sacredWatersOverlay = new SacredWatersOverlay();
 
-  const beginInspection = (artifactId: string): void => {
-    if (activeMode === 'sacred-waters') {
-      enterGallery(false);
+  const scrollToProgress = (targetProgress: number, immediate = false): void => {
+    const clamped = Math.min(Math.max(targetProgress, 0), 1);
+    const maxScroll = Math.max(
+      document.documentElement.scrollHeight - window.innerHeight,
+      1
+    );
+    if (scrollManager) {
+      scrollManager.scrollTo(clamped * maxScroll, immediate ? { immediate: true } : undefined);
+    } else {
+      window.scrollTo({
+        top: clamped * maxScroll,
+        behavior: immediate || accessibility.reducedMotion ? 'auto' : 'smooth',
+      });
     }
+  };
+
+  const beginInspection = (artifactId: string): void => {
     const handle = chambers?.getArtifactHandle(artifactId);
     const epoch = handle?.epoch ?? EPOCHS.find((e) => e.artifact.id === artifactId);
     const spec = handle?.spec ?? epoch?.artifact;
@@ -89,7 +109,7 @@ function bootstrap(): void {
       allWorksOverlay.closeZoom();
       return;
     }
-    if (allWorksOverlay.isOpen) {
+    if (allWorksOverlay.isModalOpen) {
       allWorksOverlay.close();
       return;
     }
@@ -99,9 +119,7 @@ function bootstrap(): void {
     }
     splineCamera?.exitInspection();
     chambers?.setActiveArtifact(null);
-    if (activeMode === 'gallery') {
-      scrollManager?.start();
-    }
+    scrollManager?.start();
     uiOverlay?.classList.remove('is-inspecting');
     artifactDrawer.close();
     editorialOverlay.announceInspection(null);
@@ -117,170 +135,55 @@ function bootstrap(): void {
     onInspectRequest: beginInspection,
   });
 
-  const enterSacredWaters = (): void => {
-    if (!preloader?.entered || activeMode === 'sacred-waters') {
-      return;
-    }
-    activeMode = 'sacred-waters';
-    endInspection();
-    allWorksOverlay.close();
-
-    navGalleryBtn?.classList.remove('is-active');
-    navWatersBtn?.classList.add('is-active');
-    uiOverlay?.classList.add('in-sacred-waters');
-
-    scrollManager?.stop();
-    if (chambers) {
-      chambers.root.visible = false;
-    }
-    if (exhibitionHall) {
-      exhibitionHall.root.visible = false;
-    }
-    if (sacredWaters && engine) {
-      sacredWaters.root.visible = true;
-      const surface = sacredWaters.getWaterSurface();
-      engine.registerWaterSurface(surface.mesh, surface.material, surface.height);
-      engine.setSanctuaryMode(true);
-      sacredWaters.spawnRipple(0, 0, 0.055);
-    }
-
-    splineCamera?.enterSanctuary();
-    audio?.setMode('sacred-waters');
-    sacredWatersOverlay.show();
-    customCursor?.setContext(null);
-  };
-
-  const enterGallery = (scrollToFirstEpoch = false): void => {
-    if (!preloader?.entered) {
-      return;
-    }
-    if (activeMode !== 'gallery') {
-      activeMode = 'gallery';
-      navWatersBtn?.classList.remove('is-active');
-      navGalleryBtn?.classList.add('is-active');
-      uiOverlay?.classList.remove('in-sacred-waters');
-
-      sacredWatersOverlay.hide();
-      if (sacredWaters) {
-        sacredWaters.root.visible = false;
-      }
-      if (exhibitionHall) {
-        exhibitionHall.root.visible = true;
-      }
-      if (chambers && engine) {
-        chambers.root.visible = true;
-        const waterSurface = chambers.getWaterSurface();
-        if (waterSurface) {
-          engine.registerWaterSurface(
-            waterSurface.mesh,
-            waterSurface.material,
-            waterSurface.height
-          );
-        }
-        engine.setSanctuaryMode(false);
-      }
-
-      splineCamera?.exitSanctuary();
-      audio?.setMode('gallery');
-      scrollManager?.start();
-      scrollManager?.refresh();
-    }
-
-    if (scrollToFirstEpoch) {
-      const firstSection = editorialOverlay.getSectionForEpoch('indus-valley');
-      if (firstSection && scrollManager) {
-        scrollManager.scrollTo(firstSection);
-      } else {
-        firstSection?.scrollIntoView({ behavior: 'smooth' });
-      }
-    }
-  };
-
   const jumpToEpoch = (epochId: EpochId): void => {
     if (!preloader?.entered) {
       return;
-    }
-    if (activeMode === 'sacred-waters') {
-      enterGallery(false);
     }
     if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
       endInspection();
     }
     allWorksOverlay.close();
-    const section = editorialOverlay.getSectionForEpoch(epochId);
-    if (!section) {
+    const epoch = getEpochById(epochId);
+    if (epoch) {
+      scrollToProgress(epoch.focusProgress);
+    }
+  };
+
+  const jumpToChapter = (chapter: ChapterKey): void => {
+    if (!preloader?.entered) {
       return;
     }
-    if (scrollManager) {
-      scrollManager.scrollTo(section);
-    } else {
-      section.scrollIntoView({
-        behavior: accessibility.reducedMotion ? 'auto' : 'smooth',
-      });
+    if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
+      endInspection();
     }
+    allWorksOverlay.close();
+    scrollToProgress(CHAPTER_PROGRESS[chapter]);
   };
 
   const allWorksOverlay = new AllWorksOverlay({
     onSelectEpoch: jumpToEpoch,
-    onOpenChange: (isOpen) => {
-      if (isOpen) {
-        scrollManager?.stop();
-      } else if (activeMode === 'gallery' && !artifactDrawer.isOpen && preloader?.entered) {
-        scrollManager?.start();
+    onReturnToEntrance: () => {
+      allWorksOverlay.close();
+      scrollToProgress(0);
+    },
+    onExitUp: () => {
+      scrollToProgress(0.84);
+    },
+    onOpenChange: (isOpen, mode) => {
+      if (mode === 'modal') {
+        if (isOpen) {
+          scrollManager?.stop();
+        } else if (!artifactDrawer.isOpen && preloader?.entered) {
+          scrollManager?.start();
+        }
       }
     },
   });
 
-  const epilogueOpenWorks = document.getElementById('epilogue-open-works');
-  const epilogueReturn = document.getElementById('epilogue-return');
-  const epilogueWaters = document.getElementById('epilogue-waters-link');
-  const epilogueEpochButtons = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[data-jump-epoch]')
-  );
-
-  const handleOpenWorksClick = (event: Event): void => {
-    event.stopPropagation();
-    allWorksOverlay.open();
-  };
-  const handleReturnToEntrance = (event: Event): void => {
-    event.stopPropagation();
-    if (activeMode === 'sacred-waters') {
-      enterGallery(false);
-    }
-    allWorksOverlay.close();
-    if (scrollManager) {
-      scrollManager.scrollTo(0);
-    } else {
-      window.scrollTo({ top: 0, behavior: accessibility.reducedMotion ? 'auto' : 'smooth' });
-    }
-  };
-  const handleEpilogueWaters = (event: Event): void => {
-    event.stopPropagation();
-    enterSacredWaters();
-  };
-
-  epilogueOpenWorks?.addEventListener('click', handleOpenWorksClick);
-  epilogueReturn?.addEventListener('click', handleReturnToEntrance);
-  epilogueWaters?.addEventListener('click', handleEpilogueWaters);
-  for (const btn of epilogueEpochButtons) {
-    btn.addEventListener('click', (event: Event) => {
-      event.stopPropagation();
-      const epochId = btn.dataset['jumpEpoch'] as EpochId | undefined;
-      if (epochId) {
-        jumpToEpoch(epochId);
-      }
-    });
-  }
-
   timelineHud = new TimelineHUD({
     epochs: EPOCHS,
     onSelectEpoch: jumpToEpoch,
-    onSelectGallery: () => {
-      enterGallery(activeMode === 'gallery');
-    },
-    onSelectSacredWaters: () => {
-      enterSacredWaters();
-    },
+    onSelectChapter: jumpToChapter,
     onToggleAllWorks: () => {
       if (!preloader?.entered) {
         return;
@@ -318,46 +221,67 @@ function bootstrap(): void {
         maxDpr: 2,
         clearColor: 0x221c15,
       });
-      chambers = new Chambers(engine.scene, engine.dpr);
-      exhibitionHall = new ExhibitionHall(engine.scene);
-      sacredWaters = new SacredWaters(engine.scene, engine.dpr);
+      materials = new ProceduralMaterials(1024);
+      chambers = new Chambers(engine.scene, materials, engine.dpr);
 
-      const textureMap = new Map<string, ArtworkTexture>();
-      for (const workHandle of exhibitionHall.getAllWorkHandles()) {
-        textureMap.set(workHandle.work.id, workHandle.texture);
-      }
-      allWorksOverlay.bindArtworkTextures(textureMap);
+      const ripplesRef = chambers.waterMaterial.uniforms['uRipples']?.value as
+        | THREE.Vector4[]
+        | undefined;
+      sacredWaters = new SacredWaters(
+        engine.scene,
+        materials,
+        chambers.waterGroup,
+        chambers.waterMaterial,
+        ripplesRef ?? [],
+        engine.dpr
+      );
+      chambers.registerWaterInteractionMesh(sacredWaters.waterMesh);
+
+      exhibitionHall = new ExhibitionHall(engine.scene, materials);
 
       const waterSurface = chambers.getWaterSurface();
-      if (waterSurface) {
-        engine.registerWaterSurface(
-          waterSurface.mesh,
-          waterSurface.material,
-          waterSurface.height
-        );
-      }
+      engine.registerWaterSurface(
+        waterSurface.object,
+        waterSurface.material,
+        waterSurface.height
+      );
       splineCamera = new SplineCamera({
         camera: engine.camera,
       });
     }
   } catch {
     engine?.dispose();
+    materials?.dispose();
     engine = null;
+    materials = null;
     chambers = null;
-    exhibitionHall = null;
     sacredWaters = null;
+    exhibitionHall = null;
     splineCamera = null;
   }
+
+  const syncWorldOverlays = (progress: number): void => {
+    const showWatersPoetry = progress >= 0.53 && progress < 0.675;
+    if (showWatersPoetry && !watersOverlayVisible) {
+      watersOverlayVisible = true;
+      sacredWatersOverlay.show();
+    } else if (!showWatersPoetry && watersOverlayVisible) {
+      watersOverlayVisible = false;
+      sacredWatersOverlay.hide();
+    }
+
+    if (preloader?.entered && !allWorksOverlay.isModalOpen) {
+      allWorksOverlay.setScrollEndActive(progress >= 0.905);
+    }
+  };
 
   try {
     scrollManager = new ScrollManager({
       onScroll: ({ progress, velocity }) => {
-        if (activeMode !== 'gallery') {
-          return;
-        }
         splineCamera?.setProgress(progress);
         timelineHud?.updateProgress(progress);
         editorialOverlay.syncProgress(progress);
+        syncWorldOverlays(progress);
         customCursor?.notifyScroll(velocity);
       },
     });
@@ -394,7 +318,7 @@ function bootstrap(): void {
       }
       scrollManager?.start();
       scrollManager?.refresh();
-      splineCamera?.setProgress(0.02);
+      splineCamera?.setProgress(0.015);
     },
   });
 
@@ -430,19 +354,18 @@ function bootstrap(): void {
     }
     updatePointerNdc(event);
 
-    if (activeMode === 'sacred-waters' && sacredWaters) {
-      const hitPoint = sacredWaters.raycastWater(ndc, engine.camera);
-      if (hitPoint) {
+    const progress = scrollManager?.progress ?? 0;
+    if (chambers && progress >= 0.48 && progress <= 0.78) {
+      const hitWater = chambers.raycastWater(ndc, engine.camera);
+      if (hitWater) {
         const nowMs = performance.now();
-        if (nowMs - lastRippleTime > 75) {
+        if (nowMs - lastRippleTime > 85) {
           lastRippleTime = nowMs;
-          sacredWaters.spawnRipple(hitPoint.x, hitPoint.z, 0.036);
+          chambers.spawnRipple(hitWater.x, hitWater.z, 0.036);
           sacredWatersOverlay.notifyRipple();
-          audio?.triggerWaterRippleChime(hitPoint);
+          audio?.triggerWaterRippleChime(hitWater);
         }
       }
-      customCursor?.setContext(null);
-      return;
     }
 
     if (!chambers) {
@@ -467,19 +390,9 @@ function bootstrap(): void {
     }
     updatePointerNdc(event);
 
-    if (activeMode === 'sacred-waters' && sacredWaters) {
-      const hitPoint = sacredWaters.raycastWater(ndc, engine.camera);
-      if (hitPoint) {
-        sacredWaters.spawnRipple(hitPoint.x, hitPoint.z, 0.068);
-        sacredWatersOverlay.notifyRipple();
-        audio?.triggerWaterRippleChime(hitPoint);
-      }
-      return;
-    }
-
     const workHit = exhibitionHall?.raycastWork(ndc, engine.camera) ?? null;
     if (workHit) {
-      allWorksOverlay.openZoom(workHit.work, workHit.texture);
+      allWorksOverlay.openZoom(workHit.work);
       return;
     }
 
@@ -489,7 +402,17 @@ function bootstrap(): void {
     const hit = chambers.raycastArtifact(ndc, engine.camera);
     if (hit) {
       beginInspection(hit.spec.id);
-    } else if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
+      return;
+    }
+
+    const hitWater = chambers.raycastWater(ndc, engine.camera);
+    if (hitWater) {
+      chambers.spawnRipple(hitWater.x, hitWater.z, 0.068);
+      sacredWatersOverlay.notifyRipple();
+      audio?.triggerWaterRippleChime(hitWater);
+    }
+
+    if ((splineCamera?.isInspecting ?? false) || artifactDrawer.isOpen) {
       endInspection();
     }
   };
@@ -503,21 +426,18 @@ function bootstrap(): void {
     let signaledReady = false;
     engine.onFrame((delta, elapsed) => {
       if (preloader && !preloader.entered && splineCamera) {
-        const idleBreath = Math.sin(elapsed * 0.28) * 0.004 + 0.004;
+        const idleBreath = Math.sin(elapsed * 0.28) * 0.003 + 0.003;
         splineCamera.setProgress(idleBreath);
       }
       splineCamera?.update(delta);
       const velocity = scrollManager?.velocity ?? 0;
       const progress = scrollManager?.progress ?? 0;
-      const focusDist = splineCamera?.isInspecting ? 2.6 : 8.5;
+      const focusDist = splineCamera?.isInspecting ? 2.4 : 8.5;
       if (engine) {
         engine.setAtmosphere(progress, focusDist);
-        if (activeMode === 'sacred-waters') {
-          sacredWaters?.update(elapsed);
-        } else {
-          chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
-        }
-        audio?.update(engine.camera, velocity);
+        chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
+        sacredWaters?.update(elapsed, velocity);
+        audio?.update(engine.camera, velocity, progress);
       }
       debugGui?.update(progress);
       if (!signaledReady) {
@@ -538,9 +458,6 @@ function bootstrap(): void {
       if (canvas instanceof HTMLCanvasElement) {
         canvas.removeEventListener('click', handleCanvasClick);
       }
-      epilogueOpenWorks?.removeEventListener('click', handleOpenWorksClick);
-      epilogueReturn?.removeEventListener('click', handleReturnToEntrance);
-      epilogueWaters?.removeEventListener('click', handleEpilogueWaters);
       unsubscribeA11y();
       debugGui?.dispose();
       customCursor?.dispose();
@@ -555,6 +472,7 @@ function bootstrap(): void {
       sacredWaters?.dispose();
       exhibitionHall?.dispose();
       chambers?.dispose();
+      materials?.dispose();
       splineCamera?.dispose();
       scrollManager?.dispose();
       engine?.dispose();

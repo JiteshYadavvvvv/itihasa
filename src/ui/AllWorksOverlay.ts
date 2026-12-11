@@ -1,17 +1,43 @@
+import { ARCHIVE_WORKS, type ArchiveWork } from '../data/archiveWorks';
 import type { EpochId } from '../data/epochs';
-import { CURATED_WORKS, type CuratedWork } from '../data/works';
-import { ArtworkTexture } from '../world/ArtworkTexture';
+import type { CuratedWork } from '../data/works';
 
 export interface AllWorksOverlayOptions {
-  works?: readonly CuratedWork[];
+  works?: readonly ArchiveWork[];
   onSelectEpoch: (epochId: EpochId) => void;
-  onOpenChange?: (isOpen: boolean) => void;
+  onReturnToEntrance?: () => void;
+  onExitUp?: () => void;
+  onOpenChange?: (isOpen: boolean, mode: 'modal' | 'scroll-end') => void;
+}
+
+interface FrameNode {
+  index: number;
+  work: ArchiveWork;
+  card: HTMLButtonElement;
 }
 
 export class AllWorksOverlay {
-  private readonly panel: HTMLElement | null;
-  private readonly gridEl: HTMLElement | null;
+  private readonly works: readonly ArchiveWork[];
+  private readonly onSelectEpoch: (epochId: EpochId) => void;
+  private readonly onReturnToEntrance: (() => void) | undefined;
+  private readonly onExitUp: (() => void) | undefined;
+  private readonly onOpenChange:
+    | ((isOpen: boolean, mode: 'modal' | 'scroll-end') => void)
+    | undefined;
+
+  private readonly stageEl: HTMLElement | null;
+  private readonly trackEl: HTMLElement | null;
+  private readonly yearEl: HTMLElement | null;
+  private readonly titleEl: HTMLElement | null;
+  private readonly metaEl: HTMLElement | null;
+  private readonly counterEl: HTMLElement | null;
   private readonly closeBtn: HTMLButtonElement | null;
+  private readonly returnBtn: HTMLButtonElement | null;
+  private readonly prevBtn: HTMLButtonElement | null;
+  private readonly nextBtn: HTMLButtonElement | null;
+  private readonly rulerEl: HTMLElement | null;
+  private readonly rulerNeedleEl: HTMLElement | null;
+
   private readonly zoomModalEl: HTMLElement | null;
   private readonly zoomImgEl: HTMLImageElement | null;
   private readonly zoomYearEl: HTMLElement | null;
@@ -22,30 +48,61 @@ export class AllWorksOverlay {
   private readonly zoomVisitBtn: HTMLButtonElement | null;
   private readonly zoomCloseBtn: HTMLButtonElement | null;
 
-  private readonly works: readonly CuratedWork[];
-  private readonly onSelectEpoch: (epochId: EpochId) => void;
-  private readonly onOpenChange: ((isOpen: boolean) => void) | undefined;
+  private readonly frames: FrameNode[] = [];
+  private readonly tickBtns: HTMLButtonElement[] = [];
 
-  private readonly localTextures: ArtworkTexture[] = [];
-  private readonly imgElements = new Map<string, HTMLImageElement>();
-  private readonly unsubscribes: Array<() => void> = [];
-  private activeZoomWork: CuratedWork | null = null;
+  private targetIndex = 0;
+  private currentIndex = 0;
+  private activeRoundedIndex = -1;
+  private mode: 'closed' | 'modal' | 'scroll-end' = 'closed';
+  private activeZoomEpochId: EpochId | null = null;
+  private rafId: number | null = null;
   private isDisposed = false;
 
+  private isDraggingTrack = false;
+  private dragStartX = 0;
+  private dragStartIndex = 0;
+  private dragMoved = false;
+  private isDraggingRuler = false;
+
   private readonly handleCloseBound: (event: Event) => void;
+  private readonly handleReturnBound: (event: Event) => void;
+  private readonly handlePrevBound: (event: Event) => void;
+  private readonly handleNextBound: (event: Event) => void;
+  private readonly handleWheelBound: (event: WheelEvent) => void;
+  private readonly handleTrackPointerDownBound: (event: PointerEvent) => void;
+  private readonly handlePointerMoveBound: (event: PointerEvent) => void;
+  private readonly handlePointerUpBound: () => void;
+  private readonly handleRulerPointerDownBound: (event: PointerEvent) => void;
+  private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
   private readonly handleZoomCloseBound: (event: Event) => void;
   private readonly handleZoomVisitBound: (event: Event) => void;
   private readonly handleZoomBackdropBound: (event: MouseEvent) => void;
 
   constructor(options: AllWorksOverlayOptions) {
-    this.works = options.works ?? CURATED_WORKS;
+    this.works = options.works ?? ARCHIVE_WORKS;
     this.onSelectEpoch = options.onSelectEpoch;
+    this.onReturnToEntrance = options.onReturnToEntrance;
+    this.onExitUp = options.onExitUp;
     this.onOpenChange = options.onOpenChange;
 
-    this.panel = document.getElementById('all-works-panel');
-    this.gridEl = document.getElementById('all-works-grid');
+    this.stageEl = document.getElementById('all-works-panel');
+    this.trackEl = document.getElementById('archive-perspective-track');
+    this.yearEl = document.getElementById('archive-year');
+    this.titleEl = document.getElementById('archive-title');
+    this.metaEl = document.getElementById('archive-meta');
+    this.counterEl = document.getElementById('archive-counter');
+
     const close = document.getElementById('all-works-close');
     this.closeBtn = close instanceof HTMLButtonElement ? close : null;
+    const ret = document.getElementById('archive-return-btn');
+    this.returnBtn = ret instanceof HTMLButtonElement ? ret : null;
+    const prev = document.getElementById('archive-prev-btn');
+    this.prevBtn = prev instanceof HTMLButtonElement ? prev : null;
+    const next = document.getElementById('archive-next-btn');
+    this.nextBtn = next instanceof HTMLButtonElement ? next : null;
+    this.rulerEl = document.getElementById('archive-ruler');
+    this.rulerNeedleEl = document.getElementById('archive-ruler-needle');
 
     this.zoomModalEl = document.getElementById('work-zoom-modal');
     const zImg = document.getElementById('zoom-image');
@@ -62,19 +119,44 @@ export class AllWorksOverlay {
 
     this.handleCloseBound = (event: Event) => {
       event.stopPropagation();
-      this.close();
+      if (this.mode === 'scroll-end') {
+        this.close();
+        this.onExitUp?.();
+      } else {
+        this.close();
+      }
     };
+    this.handleReturnBound = (event: Event) => {
+      event.stopPropagation();
+      this.close();
+      this.onReturnToEntrance?.();
+    };
+    this.handlePrevBound = (event: Event) => {
+      event.stopPropagation();
+      this.stepIndex(-1);
+    };
+    this.handleNextBound = (event: Event) => {
+      event.stopPropagation();
+      this.stepIndex(1);
+    };
+    this.handleWheelBound = this.onStageWheel.bind(this);
+    this.handleTrackPointerDownBound = this.onTrackPointerDown.bind(this);
+    this.handlePointerMoveBound = this.onWindowPointerMove.bind(this);
+    this.handlePointerUpBound = this.onWindowPointerUp.bind(this);
+    this.handleRulerPointerDownBound = this.onRulerPointerDown.bind(this);
+    this.handleKeyDownBound = this.onKeyDown.bind(this);
+
     this.handleZoomCloseBound = (event: Event) => {
       event.stopPropagation();
       this.closeZoom();
     };
     this.handleZoomVisitBound = (event: Event) => {
       event.stopPropagation();
-      const target = this.activeZoomWork;
+      const epochId = this.activeZoomEpochId;
       this.closeZoom();
       this.close();
-      if (target) {
-        this.onSelectEpoch(target.epochId);
+      if (epochId) {
+        this.onSelectEpoch(epochId);
       }
     };
     this.handleZoomBackdropBound = (event: MouseEvent) => {
@@ -84,103 +166,116 @@ export class AllWorksOverlay {
     };
 
     this.closeBtn?.addEventListener('click', this.handleCloseBound);
+    this.returnBtn?.addEventListener('click', this.handleReturnBound);
+    this.prevBtn?.addEventListener('click', this.handlePrevBound);
+    this.nextBtn?.addEventListener('click', this.handleNextBound);
+    this.stageEl?.addEventListener('wheel', this.handleWheelBound, { passive: false });
+    this.trackEl?.addEventListener('pointerdown', this.handleTrackPointerDownBound);
+    this.rulerEl?.addEventListener('pointerdown', this.handleRulerPointerDownBound);
+    window.addEventListener('pointermove', this.handlePointerMoveBound, { passive: true });
+    window.addEventListener('pointerup', this.handlePointerUpBound, { passive: true });
+    window.addEventListener('keydown', this.handleKeyDownBound);
+
     this.zoomCloseBtn?.addEventListener('click', this.handleZoomCloseBound);
     this.zoomVisitBtn?.addEventListener('click', this.handleZoomVisitBound);
     this.zoomModalEl?.addEventListener('click', this.handleZoomBackdropBound);
 
-    this.renderGrid();
+    this.buildStage();
+    this.buildRuler();
+    this.syncMetadata(0);
   }
 
   public get isOpen(): boolean {
-    return this.panel ? !this.panel.hidden : false;
+    return this.mode !== 'closed';
+  }
+
+  public get isModalOpen(): boolean {
+    return this.mode === 'modal';
+  }
+
+  public get isScrollAttached(): boolean {
+    return this.mode === 'scroll-end';
   }
 
   public get isZoomOpen(): boolean {
     return this.zoomModalEl ? !this.zoomModalEl.hidden : false;
   }
 
-  public bindArtworkTextures(textureMap: ReadonlyMap<string, ArtworkTexture>): void {
-    for (const unsub of this.unsubscribes) {
-      unsub();
-    }
-    this.unsubscribes.length = 0;
-
-    for (const work of this.works) {
-      const tex = textureMap.get(work.id) ?? this.getOrCreateLocalTexture(work);
-      const unsub = tex.onUpdate((src) => {
-        const img = this.imgElements.get(work.id);
-        if (img) {
-          img.src = src;
-        }
-        if (this.activeZoomWork?.id === work.id && this.zoomImgEl) {
-          this.zoomImgEl.src = src;
-        }
-      });
-      this.unsubscribes.push(unsub);
-    }
+  public open(focusWorkId?: string): void {
+    this.activate('modal', focusWorkId);
   }
 
-  public open(): void {
-    if (!this.panel) {
-      return;
+  public setScrollEndActive(active: boolean): void {
+    if (active) {
+      if (this.mode === 'closed') {
+        this.activate('scroll-end');
+      }
+    } else if (this.mode === 'scroll-end') {
+      this.close();
     }
-    this.panel.hidden = false;
-    this.panel.scrollTop = 0;
-    window.requestAnimationFrame(() => {
-      this.panel?.classList.add('is-open');
-    });
-    this.onOpenChange?.(true);
-    this.closeBtn?.focus();
   }
 
   public close(): void {
-    if (!this.panel || this.panel.hidden) {
+    if (!this.stageEl || this.mode === 'closed') {
       return;
     }
+    const prevMode = this.mode;
     this.closeZoom();
-    this.panel.classList.remove('is-open');
-    this.panel.hidden = true;
-    this.onOpenChange?.(false);
+    this.mode = 'closed';
+    this.stageEl.classList.remove('is-open', 'is-scroll-end');
+    this.stageEl.hidden = true;
+    this.stopAnimation();
+    this.onOpenChange?.(false, prevMode);
   }
 
   public toggle(): void {
-    if (this.isOpen) {
+    if (this.mode === 'modal') {
       this.close();
     } else {
       this.open();
     }
   }
 
-  public openZoom(work: CuratedWork, texture?: ArtworkTexture): void {
+  public openZoomArchiveWork(work: ArchiveWork): void {
     if (!this.zoomModalEl) {
       return;
     }
-    this.activeZoomWork = work;
-
-    const previewSrc =
-      texture?.previewUrl ??
-      this.imgElements.get(work.id)?.src ??
-      work.imageUrl;
-
+    this.activeZoomEpochId = work.epochId;
     if (this.zoomImgEl) {
-      this.zoomImgEl.src = previewSrc;
-      this.zoomImgEl.alt = work.title;
+      this.zoomImgEl.src = work.imagePath;
+      this.zoomImgEl.alt = `${work.title} (${work.year})`;
     }
-    if (this.zoomYearEl) {
-      this.zoomYearEl.textContent = `${work.year} · ${work.epochLabel.toUpperCase()}`;
-    }
-    if (this.zoomTitleEl) {
-      this.zoomTitleEl.textContent = work.title;
-    }
+    if (this.zoomYearEl) this.zoomYearEl.textContent = `${work.number} · ${work.year}`;
+    if (this.zoomTitleEl) this.zoomTitleEl.textContent = work.title;
     if (this.zoomMetaEl) {
-      this.zoomMetaEl.textContent = `${work.location} — ${work.medium}`;
+      this.zoomMetaEl.textContent = `${work.location} · ${work.medium}`;
     }
-    if (this.zoomCaptionEl) {
-      this.zoomCaptionEl.textContent = work.caption;
+    if (this.zoomCaptionEl) this.zoomCaptionEl.textContent = work.description;
+    if (this.zoomProvenanceEl) this.zoomProvenanceEl.textContent = work.era;
+
+    this.zoomModalEl.hidden = false;
+    window.requestAnimationFrame(() => {
+      this.zoomModalEl?.classList.add('is-open');
+    });
+    this.zoomCloseBtn?.focus();
+  }
+
+  public openZoom(work: CuratedWork): void {
+    if (!this.zoomModalEl) {
+      return;
     }
-    if (this.zoomProvenanceEl) {
-      this.zoomProvenanceEl.textContent = work.provenance;
+    this.activeZoomEpochId = work.epochId;
+    if (this.zoomImgEl) {
+      this.zoomImgEl.src = work.imageUrl;
+      this.zoomImgEl.alt = `${work.title} (${work.year})`;
     }
+    if (this.zoomYearEl) this.zoomYearEl.textContent = `${work.year} · ${work.epochLabel}`;
+    if (this.zoomTitleEl) this.zoomTitleEl.textContent = work.title;
+    if (this.zoomMetaEl) {
+      this.zoomMetaEl.textContent = `${work.location} · ${work.medium}`;
+    }
+    if (this.zoomCaptionEl) this.zoomCaptionEl.textContent = work.caption;
+    if (this.zoomProvenanceEl) this.zoomProvenanceEl.textContent = work.provenance;
 
     this.zoomModalEl.hidden = false;
     window.requestAnimationFrame(() => {
@@ -193,7 +288,7 @@ export class AllWorksOverlay {
     if (!this.zoomModalEl || this.zoomModalEl.hidden) {
       return;
     }
-    this.activeZoomWork = null;
+    this.activeZoomEpochId = null;
     this.zoomModalEl.classList.remove('is-open');
     this.zoomModalEl.hidden = true;
   }
@@ -203,89 +298,338 @@ export class AllWorksOverlay {
       return;
     }
     this.isDisposed = true;
-    for (const unsub of this.unsubscribes) {
-      unsub();
-    }
-    this.unsubscribes.length = 0;
-    for (const tex of this.localTextures) {
-      tex.dispose();
-    }
-    this.localTextures.length = 0;
-    this.imgElements.clear();
+    this.stopAnimation();
     this.closeBtn?.removeEventListener('click', this.handleCloseBound);
+    this.returnBtn?.removeEventListener('click', this.handleReturnBound);
+    this.prevBtn?.removeEventListener('click', this.handlePrevBound);
+    this.nextBtn?.removeEventListener('click', this.handleNextBound);
+    this.stageEl?.removeEventListener('wheel', this.handleWheelBound);
+    this.trackEl?.removeEventListener('pointerdown', this.handleTrackPointerDownBound);
+    this.rulerEl?.removeEventListener('pointerdown', this.handleRulerPointerDownBound);
+    window.removeEventListener('pointermove', this.handlePointerMoveBound);
+    window.removeEventListener('pointerup', this.handlePointerUpBound);
+    window.removeEventListener('keydown', this.handleKeyDownBound);
     this.zoomCloseBtn?.removeEventListener('click', this.handleZoomCloseBound);
     this.zoomVisitBtn?.removeEventListener('click', this.handleZoomVisitBound);
     this.zoomModalEl?.removeEventListener('click', this.handleZoomBackdropBound);
-    this.gridEl?.replaceChildren();
+    this.frames.length = 0;
+    this.tickBtns.length = 0;
+    this.trackEl?.replaceChildren();
+    this.rulerEl?.replaceChildren();
   }
 
-  private getOrCreateLocalTexture(work: CuratedWork): ArtworkTexture {
-    const tex = new ArtworkTexture(work);
-    this.localTextures.push(tex);
-    return tex;
-  }
-
-  private renderGrid(): void {
-    if (!this.gridEl) {
+  private activate(nextMode: 'modal' | 'scroll-end', focusWorkId?: string): void {
+    if (!this.stageEl || this.isDisposed) {
       return;
     }
-    this.gridEl.replaceChildren();
-    this.imgElements.clear();
+    this.mode = nextMode;
+    if (focusWorkId) {
+      const idx = this.works.findIndex((w) => w.id === focusWorkId);
+      if (idx !== -1) {
+        this.targetIndex = idx;
+        this.currentIndex = idx;
+      }
+    }
 
-    for (const work of this.works) {
+    if (this.closeBtn) {
+      this.closeBtn.textContent =
+        nextMode === 'scroll-end' ? 'Back to Gallery ↑' : 'Close [ESC]';
+    }
+
+    this.stageEl.hidden = false;
+    this.stageEl.classList.toggle('is-scroll-end', nextMode === 'scroll-end');
+    window.requestAnimationFrame(() => {
+      this.stageEl?.classList.add('is-open');
+    });
+
+    this.startAnimation();
+    this.onOpenChange?.(true, nextMode);
+  }
+
+  private stepIndex(delta: number): void {
+    this.targetIndex = Math.min(
+      Math.max(Math.round(this.targetIndex + delta), 0),
+      this.works.length - 1
+    );
+  }
+
+  private onStageWheel(event: WheelEvent): void {
+    if (this.mode === 'closed' || this.isZoomOpen) {
+      return;
+    }
+
+    const dominant =
+      Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+
+    if (
+      this.mode === 'scroll-end' &&
+      dominant < -8 &&
+      this.targetIndex <= 0.05 &&
+      Math.abs(event.deltaY) >= Math.abs(event.deltaX)
+    ) {
+      this.close();
+      this.onExitUp?.();
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    const maxIdx = this.works.length - 1;
+    this.targetIndex = Math.min(Math.max(this.targetIndex + dominant * 0.0028, 0), maxIdx);
+  }
+
+  private onTrackPointerDown(event: PointerEvent): void {
+    if (this.mode === 'closed' || this.isZoomOpen) {
+      return;
+    }
+    this.isDraggingTrack = true;
+    this.dragStartX = event.clientX;
+    this.dragStartIndex = this.targetIndex;
+    this.dragMoved = false;
+  }
+
+  private onRulerPointerDown(event: PointerEvent): void {
+    if (this.mode === 'closed') {
+      return;
+    }
+    this.isDraggingRuler = true;
+    this.updateFromRulerPointer(event.clientX);
+  }
+
+  private onWindowPointerMove(event: PointerEvent): void {
+    if (this.isDraggingTrack) {
+      const dx = event.clientX - this.dragStartX;
+      if (Math.abs(dx) > 6) {
+        this.dragMoved = true;
+      }
+      const maxIdx = this.works.length - 1;
+      this.targetIndex = Math.min(
+        Math.max(this.dragStartIndex - dx / 260, 0),
+        maxIdx
+      );
+    } else if (this.isDraggingRuler) {
+      this.updateFromRulerPointer(event.clientX);
+    }
+  }
+
+  private onWindowPointerUp(): void {
+    if (this.isDraggingTrack) {
+      this.isDraggingTrack = false;
+      this.targetIndex = Math.round(this.targetIndex);
+    }
+    if (this.isDraggingRuler) {
+      this.isDraggingRuler = false;
+      this.targetIndex = Math.round(this.targetIndex);
+    }
+  }
+
+  private updateFromRulerPointer(clientX: number): void {
+    if (!this.rulerEl) {
+      return;
+    }
+    const rect = this.rulerEl.getBoundingClientRect();
+    const frac = Math.min(Math.max((clientX - rect.left) / Math.max(rect.width, 1), 0), 1);
+    this.targetIndex = frac * (this.works.length - 1);
+  }
+
+  private onKeyDown(event: KeyboardEvent): void {
+    if (this.mode === 'closed' || this.isZoomOpen) {
+      return;
+    }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.stepIndex(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.stepIndex(-1);
+    }
+  }
+
+  private startAnimation(): void {
+    if (this.rafId !== null) {
+      return;
+    }
+    const tick = (): void => {
+      if (this.mode === 'closed' || this.isDisposed) {
+        this.rafId = null;
+        return;
+      }
+      this.currentIndex += (this.targetIndex - this.currentIndex) * 0.14;
+      this.applyPerspectiveLayout();
+      this.rafId = window.requestAnimationFrame(tick);
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  private stopAnimation(): void {
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  private applyPerspectiveLayout(): void {
+    const rounded = Math.round(this.currentIndex);
+    if (rounded !== this.activeRoundedIndex) {
+      this.activeRoundedIndex = rounded;
+      this.syncMetadata(rounded);
+    }
+
+    const totalSpan = Math.max(this.works.length - 1, 1);
+    const rulerFrac = Math.min(Math.max(this.currentIndex / totalSpan, 0), 1);
+    if (this.rulerNeedleEl) {
+      this.rulerNeedleEl.style.left = `${(rulerFrac * 100).toFixed(3)}%`;
+    }
+
+    const vw = window.innerWidth || 1200;
+    const spacing = vw < 768 ? 250 : 380;
+
+    for (const node of this.frames) {
+      const offset = node.index - this.currentIndex;
+      const absOff = Math.abs(offset);
+
+      if (absOff > 3.6) {
+        node.card.style.opacity = '0';
+        node.card.style.pointerEvents = 'none';
+        continue;
+      }
+
+      const tx = offset * spacing;
+      const tz = -absOff * 185;
+      const rotY = Math.max(-44, Math.min(44, -offset * 22));
+      const scale = Math.max(0.64, 1 - absOff * 0.14);
+      const opacity = Math.max(0, 1 - absOff * 0.28);
+
+      node.card.style.transform =
+        `translate3d(${tx.toFixed(1)}px, 0, ${tz.toFixed(1)}px) ` +
+        `rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      node.card.style.opacity = opacity.toFixed(3);
+      node.card.style.zIndex = String(Math.round(100 - absOff * 10));
+      node.card.style.pointerEvents = opacity > 0.12 ? 'auto' : 'none';
+      node.card.classList.toggle('is-centered', absOff < 0.35);
+    }
+  }
+
+  private syncMetadata(index: number): void {
+    const work = this.works[index] ?? this.works[0];
+    if (!work) {
+      return;
+    }
+    if (this.yearEl) this.yearEl.textContent = work.year;
+    if (this.titleEl) this.titleEl.textContent = work.title;
+    if (this.metaEl) this.metaEl.textContent = `${work.location} · ${work.era}`;
+    if (this.counterEl) {
+      this.counterEl.textContent = `${work.number} of ${String(this.works.length).padStart(2, '0')}`;
+    }
+
+    if (this.prevBtn) this.prevBtn.disabled = index <= 0;
+    if (this.nextBtn) this.nextBtn.disabled = index >= this.works.length - 1;
+
+    this.tickBtns.forEach((btn, i) => {
+      btn.classList.toggle('is-active', i === index);
+    });
+  }
+
+  private buildStage(): void {
+    if (!this.trackEl) {
+      return;
+    }
+    this.trackEl.replaceChildren();
+    this.frames.length = 0;
+
+    this.works.forEach((work, index) => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'curated-card';
+      card.className = 'archive-frame-card';
       card.dataset['cursor'] = 'INSPECT';
-      card.setAttribute('aria-label', `Inspect ${work.title} (${work.year})`);
+      card.setAttribute('aria-label', `${work.number}: ${work.title}, ${work.year}`);
 
-      const lightHood = document.createElement('span');
-      lightHood.className = 'curated-spotlight';
-      lightHood.setAttribute('aria-hidden', 'true');
+      const walnutFrame = document.createElement('div');
+      walnutFrame.className = 'archive-walnut-frame';
 
-      const frame = document.createElement('span');
-      frame.className = 'curated-frame';
+      const brassFillet = document.createElement('div');
+      brassFillet.className = 'archive-brass-fillet';
 
-      const mat = document.createElement('span');
-      mat.className = 'curated-mat';
+      const mat = document.createElement('div');
+      mat.className = 'archive-dark-mat';
 
       const img = document.createElement('img');
-      img.className = 'curated-image';
-      img.alt = work.title;
-      img.loading = 'lazy';
-      this.imgElements.set(work.id, img);
+      img.className = 'archive-photo';
+      img.src = work.imagePath;
+      img.alt = `${work.title} (${work.year})`;
+      img.loading = 'eager';
+      img.draggable = false;
+
+      const glass = document.createElement('div');
+      glass.className = 'archive-glass-sheen';
 
       mat.appendChild(img);
-      frame.appendChild(mat);
+      mat.appendChild(glass);
+      brassFillet.appendChild(mat);
+      walnutFrame.appendChild(brassFillet);
 
-      const meta = document.createElement('span');
-      meta.className = 'curated-meta';
+      const plate = document.createElement('div');
+      plate.className = 'archive-brass-plaque';
+      plate.textContent = `${work.number} · ${work.year}`;
 
-      const badge = document.createElement('span');
-      badge.className = 'curated-year-badge';
-      badge.textContent = work.year;
+      card.appendChild(walnutFrame);
+      card.appendChild(plate);
 
-      const title = document.createElement('span');
-      title.className = 'curated-title';
-      title.textContent = work.title;
-
-      const caption = document.createElement('span');
-      caption.className = 'curated-caption';
-      caption.textContent = work.caption;
-
-      meta.append(badge, title, caption);
-      card.append(lightHood, frame, meta);
-
-      card.addEventListener('click', (event: Event) => {
+      card.addEventListener('click', (event) => {
         event.stopPropagation();
-        this.openZoom(work);
+        if (this.dragMoved) {
+          return;
+        }
+        if (Math.abs(this.currentIndex - index) < 0.35) {
+          this.openZoomArchiveWork(work);
+        } else {
+          this.targetIndex = index;
+        }
       });
 
-      this.gridEl.appendChild(card);
-    }
+      this.trackEl?.appendChild(card);
+      this.frames.push({ index, work, card });
+    });
+  }
 
-    if (this.unsubscribes.length === 0) {
-      this.bindArtworkTextures(new Map());
+  private buildRuler(): void {
+    if (!this.rulerEl) {
+      return;
     }
+    const existingTicks = this.rulerEl.querySelector('.archive-ruler-ticks');
+    if (existingTicks) {
+      existingTicks.remove();
+    }
+    this.tickBtns.length = 0;
+
+    const ticksRow = document.createElement('div');
+    ticksRow.className = 'archive-ruler-ticks';
+
+    this.works.forEach((work, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'archive-ruler-tick';
+      btn.dataset['cursor'] = 'SCROLL';
+      btn.setAttribute('aria-label', `Jump to ${work.year}: ${work.title}`);
+
+      const mark = document.createElement('span');
+      mark.className = 'archive-ruler-mark';
+
+      const yearTag = document.createElement('span');
+      yearTag.className = 'archive-ruler-year';
+      yearTag.textContent = work.year;
+
+      btn.appendChild(mark);
+      btn.appendChild(yearTag);
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.targetIndex = index;
+      });
+
+      ticksRow.appendChild(btn);
+      this.tickBtns.push(btn);
+    });
+
+    this.rulerEl.appendChild(ticksRow);
   }
 }

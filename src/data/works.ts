@@ -42,8 +42,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'Earliest known public water tank of the ancient world, lined with tightly fitted baked bricks and bitumen waterproofing.',
     provenance: 'Archaeological Survey · Public Domain Archive',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Mohenjo-daro-01.jpg?width=1024',
+    imageUrl: '/images/works/mohenjo-daro.jpg',
     motif: 'mohenjo-daro',
     palette: {
       sky: '#E6D5B8',
@@ -63,8 +62,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'Four Asiatic lions standing back-to-back atop a sculpted abacus bearing the twenty-four-spoked Dharma Chakra.',
     provenance: 'Sarnath Archaeological Reserve · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Sarnath_Lion_Capital_of_Ashoka.jpg?width=1024',
+    imageUrl: '/images/works/ashoka-capital.jpg',
     motif: 'sarnath-capital',
     palette: {
       sky: '#E3D4BC',
@@ -84,8 +82,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'Luminous Gupta-Vakataka mural painted with mineral lapis, ochre, and terra verde on hand-troweled lime plaster.',
     provenance: 'Rock-Cut Sanctuary Archive · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Ajanta_Padmapani.jpg?width=1024',
+    imageUrl: '/images/works/ajanta-mural.jpg',
     motif: 'ajanta-fresco',
     palette: {
       sky: '#D4B88F',
@@ -105,8 +102,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'Rajaraja Chola’s 66-meter granite vimana rising in diminishing corbeled tiers, crowned by a monolithic octagonal shikara.',
     provenance: 'Chola Architectural Survey · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Brihadeeswara_Temple_Thanjavur.jpg?width=1024',
+    imageUrl: '/images/works/brihadisvara.jpg',
     motif: 'brihadisvara',
     palette: {
       sky: '#E8D8BE',
@@ -126,8 +122,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'Luminous Makrana marble inlaid with carnelian, jasper, and lapis lazuli beneath scalloped Mughal pishtaq arches.',
     provenance: 'Imperial Mughal Folio · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Taj_Mahal_in_India_-_Kristian_Bertel.jpg?width=1024',
+    imageUrl: '/images/works/taj-mahal.jpg',
     motif: 'taj-pietra-dura',
     palette: {
       sky: '#EDE4D4',
@@ -147,8 +142,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'The 240-mile nonviolent march to the Arabian Sea that transformed homespun khadi and salt into civic resistance.',
     provenance: 'Independence Photographic Archive · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Salt_March.jpg?width=1024',
+    imageUrl: '/images/works/swaraj-archive.jpg',
     motif: 'dandi-march',
     palette: {
       sky: '#E2DDD3',
@@ -168,8 +162,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'India’s first indigenous spacecraft—a 26-faced polyhedral observatory carrying X-ray astronomy and solar physics payloads.',
     provenance: 'Indian Space Milestone Archive · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Aryabhata_Satellite.jpg?width=1024',
+    imageUrl: '/images/works/republic-1947.jpg',
     motif: 'aryabhata',
     palette: {
       sky: '#DFE3E6',
@@ -189,8 +182,7 @@ export const CURATED_WORKS: readonly CuratedWork[] = [
     caption:
       'First spacecraft to achieve a soft landing near the lunar south pole, extending five millennia of astronomical observation.',
     provenance: 'Modern Republic Space Archive · Public Domain',
-    imageUrl:
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Chandrayaan-3_Vikram_lander_model.jpg?width=1024',
+    imageUrl: '/images/works/isro-cosmos.jpg',
     motif: 'chandrayaan',
     palette: {
       sky: '#E6E1D8',

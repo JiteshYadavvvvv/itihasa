@@ -1,7 +1,64 @@
 import * as THREE from 'three';
 import { CURATED_WORKS, type CuratedWork } from '../data/works';
 import { ArtworkTexture } from './ArtworkTexture';
-import { createStoneNormalTexture } from './ProceduralTextures';
+import type { ProceduralMaterials } from './ProceduralMaterials';
+
+function createBeveledBeamGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  bevel = 0.025
+): THREE.ExtrudeGeometry {
+  const hw = Math.max(width * 0.5 - bevel, 0.01);
+  const hh = Math.max(height * 0.5 - bevel, 0.01);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(depth - bevel * 2, 0.01),
+    bevelEnabled: true,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
+
+function createOrnateFrameMoldingGeometry(
+  outerW: number,
+  outerH: number,
+  innerW: number,
+  innerH: number,
+  depth: number
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-outerW * 0.5, -outerH * 0.5);
+  shape.lineTo(outerW * 0.5, -outerH * 0.5);
+  shape.lineTo(outerW * 0.5, outerH * 0.5);
+  shape.lineTo(-outerW * 0.5, outerH * 0.5);
+  shape.closePath();
+
+  const hole = new THREE.Path();
+  hole.moveTo(-innerW * 0.5, -innerH * 0.5);
+  hole.lineTo(innerW * 0.5, -innerH * 0.5);
+  hole.lineTo(innerW * 0.5, innerH * 0.5);
+  hole.lineTo(-innerW * 0.5, innerH * 0.5);
+  hole.closePath();
+  shape.holes.push(hole);
+
+  return new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelSize: 0.018,
+    bevelThickness: 0.018,
+    bevelSegments: 3,
+  });
+}
 
 export interface ExhibitionWorkHandle {
   work: CuratedWork;
@@ -12,23 +69,16 @@ export interface ExhibitionWorkHandle {
 
 export class ExhibitionHall {
   public readonly root = new THREE.Group();
+  private readonly materials: ProceduralMaterials;
   private readonly disposables: Array<{ dispose(): void }> = [];
   private readonly raycaster = new THREE.Raycaster();
   private readonly workHandles = new Map<string, ExhibitionWorkHandle>();
   private readonly hitMeshes: THREE.Mesh[] = [];
-  private readonly plasterBump: THREE.Texture;
-  private readonly stoneNormal: THREE.CanvasTexture;
+  private readonly floorY = 1.85;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, materials: ProceduralMaterials) {
     this.root.name = 'act-iii-exhibition-hall';
-
-    const loader = new THREE.TextureLoader();
-    this.plasterBump = this.track(loader.load('/textures/plaster_bump.png'));
-    this.plasterBump.wrapS = THREE.RepeatWrapping;
-    this.plasterBump.wrapT = THREE.RepeatWrapping;
-    this.plasterBump.repeat.set(4, 4);
-
-    this.stoneNormal = this.track(createStoneNormalTexture(512));
+    this.materials = materials;
 
     this.buildHallArchitecture();
     this.buildFramedExhibition();
@@ -44,10 +94,7 @@ export class ExhibitionHall {
     return this.workHandles.get(workId);
   }
 
-  public raycastWork(
-    ndc: THREE.Vector2,
-    camera: THREE.Camera
-  ): ExhibitionWorkHandle | null {
+  public raycastWork(ndc: THREE.Vector2, camera: THREE.Camera): ExhibitionWorkHandle | null {
     this.raycaster.setFromCamera(ndc, camera);
     const hits = this.raycaster.intersectObjects(this.hitMeshes, false);
     const first = hits[0];
@@ -80,146 +127,230 @@ export class ExhibitionHall {
   }
 
   private buildHallArchitecture(): void {
-    const startZ = -116;
-    const length = 34;
+    const startZ = -148;
+    const length = 40;
     const centerZ = startZ - length * 0.5;
 
-    const floorMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xd8cfc0,
-        roughness: 0.85,
-        metalness: 0.04,
-        bumpMap: this.plasterBump,
-        bumpScale: 0.018,
-        normalMap: this.stoneNormal,
-        normalScale: new THREE.Vector2(0.35, 0.35),
-      })
-    );
-    const wallMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xece5d7,
-        roughness: 0.9,
-        metalness: 0.02,
-        bumpMap: this.plasterBump,
-        bumpScale: 0.022,
-      })
-    );
+    const travertineMat = this.materials.createSandstoneMaterial(0xebe3d4);
+    const wallPlasterMat = this.materials.createSandstoneMaterial(0xf3ede1);
+    const teakMat = this.materials.createTeakWoodMaterial();
+    const brassMat = this.materials.createBrushedBrassMaterial(false);
 
     const floor = new THREE.Mesh(
-      this.track(new THREE.PlaneGeometry(14, length)),
-      floorMat
+      this.track(createBeveledBeamGeometry(13.6, 0.3, length, 0.03)),
+      travertineMat
     );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0.05, centerZ);
+    floor.position.set(0, this.floorY - 0.15, centerZ);
     floor.receiveShadow = true;
     this.root.add(floor);
 
-    const wallGeo = this.track(new THREE.BoxGeometry(0.8, 6.2, length));
-    for (const side of [-5.5, 5.5]) {
-      const wall = new THREE.Mesh(wallGeo, wallMat);
-      wall.position.set(side, 3.1, centerZ);
+    const wallGeo = this.track(createBeveledBeamGeometry(0.85, 6.8, length, 0.04));
+    for (const side of [-5.8, 5.8]) {
+      const wall = new THREE.Mesh(wallGeo, wallPlasterMat);
+      wall.position.set(side, this.floorY + 3.4, centerZ);
       wall.receiveShadow = true;
       this.root.add(wall);
     }
 
-    const endWall = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(11.8, 6.2, 0.8)),
-      wallMat
-    );
-    endWall.position.set(0, 3.1, startZ - length);
-    endWall.receiveShadow = true;
-    this.root.add(endWall);
+    const portalShape = new THREE.Shape();
+    portalShape.moveTo(-6.2, 0);
+    portalShape.lineTo(6.2, 0);
+    portalShape.lineTo(6.2, 6.8);
+    portalShape.lineTo(-6.2, 6.8);
+    portalShape.closePath();
 
-    const benchMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x5c432e,
-        roughness: 0.72,
-        metalness: 0.06,
+    const opening = new THREE.Path();
+    opening.moveTo(-3.2, 0);
+    opening.lineTo(-3.2, 3.2);
+    opening.absarc(0, 3.2, 3.2, Math.PI, 0, true);
+    opening.lineTo(3.2, 0);
+    opening.closePath();
+    portalShape.holes.push(opening);
+
+    const archGeo = this.track(
+      new THREE.ExtrudeGeometry(portalShape, {
+        depth: 0.55,
+        bevelEnabled: true,
+        bevelSize: 0.03,
+        bevelThickness: 0.03,
+        bevelSegments: 2,
+        curveSegments: 36,
       })
     );
-    const benchGeo = this.track(new THREE.BoxGeometry(1.1, 0.44, 3.2));
-    for (const bz of [-125, -137]) {
-      const bench = new THREE.Mesh(benchGeo, benchMat);
-      bench.position.set(0, 0.27, bz);
-      bench.castShadow = true;
-      bench.receiveShadow = true;
-      this.root.add(bench);
+
+    const colGeo = this.track(new THREE.CylinderGeometry(0.24, 0.28, 5.4, 24));
+    const capProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.32, 0),
+      new THREE.Vector2(0.38, 0.14),
+      new THREE.Vector2(0.26, 0.28),
+      new THREE.Vector2(0.42, 0.42),
+      new THREE.Vector2(0.001, 0.44),
+    ];
+    const capGeo = this.track(new THREE.LatheGeometry(capProfile, 32));
+
+    for (let z = -150; z >= -184; z -= 8.0) {
+      const arch = new THREE.Mesh(archGeo, wallPlasterMat);
+      arch.position.set(0, this.floorY, z);
+      arch.castShadow = true;
+      arch.receiveShadow = true;
+      this.root.add(arch);
+
+      for (const side of [-4.4, 4.4]) {
+        const col = new THREE.Mesh(colGeo, travertineMat);
+        col.position.set(side, this.floorY + 2.7, z + 0.28);
+        col.castShadow = true;
+        col.receiveShadow = true;
+        this.root.add(col);
+
+        const cap = new THREE.Mesh(capGeo, brassMat);
+        cap.position.set(side, this.floorY + 5.38, z + 0.28);
+        this.root.add(cap);
+      }
     }
 
-    for (const lz of [-122, -132, -142]) {
-      const ceilingWash = new THREE.PointLight(0xfff4df, 14, 24, 1.4);
-      ceilingWash.position.set(0, 5.2, lz);
-      this.root.add(ceilingWash);
+    const endArch = new THREE.Mesh(archGeo, wallPlasterMat);
+    endArch.position.set(0, this.floorY, -187.5);
+    this.root.add(endArch);
+
+    const horizonGlow = new THREE.Mesh(
+      this.track(new THREE.CircleGeometry(4.2, 48)),
+      this.track(
+        new THREE.MeshBasicMaterial({
+          color: 0xf7ecd7,
+        })
+      )
+    );
+    horizonGlow.position.set(0, this.floorY + 3.0, -189.2);
+    this.root.add(horizonGlow);
+
+    const benchShape = new THREE.Shape();
+    benchShape.moveTo(-0.52, -0.18);
+    benchShape.lineTo(0.52, -0.18);
+    benchShape.quadraticCurveTo(0.62, 0, 0.52, 0.18);
+    benchShape.lineTo(-0.52, 0.18);
+    benchShape.quadraticCurveTo(-0.62, 0, -0.52, -0.18);
+
+    const benchTopGeo = this.track(
+      new THREE.ExtrudeGeometry(benchShape, {
+        depth: 3.1,
+        bevelEnabled: true,
+        bevelSize: 0.025,
+        bevelThickness: 0.025,
+        bevelSegments: 2,
+      })
+    );
+    benchTopGeo.center();
+    benchTopGeo.rotateX(Math.PI / 2);
+
+    const legGeo = this.track(new THREE.CylinderGeometry(0.055, 0.04, 0.42, 16));
+
+    for (const bz of [-158, -174]) {
+      const benchGroup = new THREE.Group();
+      benchGroup.position.set(0, this.floorY, bz);
+
+      const seat = new THREE.Mesh(benchTopGeo, teakMat);
+      seat.position.y = 0.46;
+      seat.castShadow = true;
+      seat.receiveShadow = true;
+      benchGroup.add(seat);
+
+      for (const lz of [-1.15, 1.15]) {
+        for (const lx of [-0.32, 0.32]) {
+          const leg = new THREE.Mesh(legGeo, brassMat);
+          leg.position.set(lx, 0.21, lz);
+          leg.castShadow = true;
+          benchGroup.add(leg);
+        }
+      }
+      this.root.add(benchGroup);
     }
+
+    const wash = new THREE.PointLight(0xfff4de, 12, 34, 1.25);
+    wash.position.set(0, this.floorY + 5.4, -167);
+    this.root.add(wash);
   }
 
   private buildFramedExhibition(): void {
-    const teakMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x3b2a1c,
-        roughness: 0.65,
-        metalness: 0.08,
-      })
-    );
-    const brassMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xa68351,
-        roughness: 0.34,
-        metalness: 0.82,
-      })
-    );
+    const teakMat = this.materials.createTeakWoodMaterial();
+    const brassMat = this.materials.createBrushedBrassMaterial(false);
     const matBoardMat = this.track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xf7f2e8,
-        roughness: 0.92,
+        roughness: 0.9,
         metalness: 0.01,
       })
     );
 
-    const outerFrameGeo = this.track(new THREE.BoxGeometry(2.68, 2.08, 0.09));
-    const matGeo = this.track(new THREE.BoxGeometry(2.44, 1.84, 0.03));
-    const artPlaneGeo = this.track(new THREE.PlaneGeometry(2.08, 1.56));
-    const hoodGeo = this.track(new THREE.BoxGeometry(1.1, 0.06, 0.24));
-    const hitGeo = this.track(new THREE.BoxGeometry(2.7, 2.1, 0.35));
+    const outerMoldingGeo = this.track(
+      createOrnateFrameMoldingGeometry(2.74, 2.14, 2.38, 1.78, 0.09)
+    );
+    const innerBrassGeo = this.track(
+      createOrnateFrameMoldingGeometry(2.42, 1.82, 2.16, 1.56, 0.045)
+    );
+    const backingGeo = this.track(createBeveledBeamGeometry(2.48, 1.88, 0.03, 0.01));
+    const artPlaneGeo = this.track(new THREE.PlaneGeometry(2.14, 1.56));
+
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.05, 0.02),
+      new THREE.Vector3(0, 1.26, 0.14),
+      new THREE.Vector3(0, 1.24, 0.36),
+    ]);
+    const armGeo = this.track(new THREE.TubeGeometry(armCurve, 16, 0.014, 10, false));
+    const hoodGeo = this.track(new THREE.CylinderGeometry(0.036, 0.046, 0.92, 18));
+    const hitGeo = this.track(createBeveledBeamGeometry(2.76, 2.16, 0.32, 0.02));
     const hitMat = this.track(new THREE.MeshBasicMaterial({ visible: false }));
 
     CURATED_WORKS.forEach((work, index) => {
       const side = index % 2 === 0 ? -1 : 1;
       const bay = Math.floor(index / 2);
-      const zPos = -121 - bay * 6.5;
+      const zPos = -154 - bay * 8.0;
 
       const artTex = new ArtworkTexture(work);
 
       const frameGroup = new THREE.Group();
-      frameGroup.position.set(side * 4.98, 2.25, zPos);
+      frameGroup.position.set(side * 5.3, this.floorY + 2.2, zPos);
       frameGroup.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
 
-      const outerFrame = new THREE.Mesh(outerFrameGeo, teakMat);
+      const outerFrame = new THREE.Mesh(outerMoldingGeo, teakMat);
       outerFrame.castShadow = true;
       outerFrame.receiveShadow = true;
       frameGroup.add(outerFrame);
 
-      const matBoard = new THREE.Mesh(matGeo, matBoardMat);
-      matBoard.position.z = 0.048;
+      const brassFillet = new THREE.Mesh(innerBrassGeo, brassMat);
+      brassFillet.position.z = 0.045;
+      frameGroup.add(brassFillet);
+
+      const matBoard = new THREE.Mesh(backingGeo, matBoardMat);
+      matBoard.position.z = 0.035;
       frameGroup.add(matBoard);
 
       const artMat = this.track(
         new THREE.MeshStandardMaterial({
           map: artTex.texture,
-          roughness: 0.68,
-          metalness: 0.02,
+          roughness: 0.62,
+          metalness: 0.03,
         })
       );
       const artMesh = new THREE.Mesh(artPlaneGeo, artMat);
-      artMesh.position.z = 0.068;
+      artMesh.position.z = 0.062;
       frameGroup.add(artMesh);
 
+      const sconceArm = new THREE.Mesh(armGeo, brassMat);
+      frameGroup.add(sconceArm);
+
       const hood = new THREE.Mesh(hoodGeo, brassMat);
-      hood.position.set(0, 1.22, 0.18);
+      hood.rotation.z = Math.PI / 2;
+      hood.position.set(0, 1.24, 0.36);
       frameGroup.add(hood);
 
-      const spot = new THREE.PointLight(0xffe1ae, 6.2, 8.5, 1.6);
-      spot.position.set(0, 1.12, 0.85);
+      const spotTarget = new THREE.Object3D();
+      spotTarget.position.set(0, 0, 0.08);
+      frameGroup.add(spotTarget);
+
+      const spot = new THREE.SpotLight(0xffe1ae, 9.5, 6.5, Math.PI * 0.32, 0.78, 1.5);
+      spot.position.set(0, 1.28, 0.88);
+      spot.target = spotTarget;
       frameGroup.add(spot);
 
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
@@ -238,4 +369,3 @@ export class ExhibitionHall {
     });
   }
 }
-

@@ -4,6 +4,7 @@ uniform float uHasReflection;
 uniform vec3 uDeepColor;
 uniform vec3 uCausticColor;
 uniform vec3 uEdgeColor;
+uniform vec3 uPlungePoint;
 
 varying vec2 vUv;
 varying vec3 vWorldPosition;
@@ -58,9 +59,15 @@ void main() {
     color = mix(color, reflection, reflWeight);
   }
 
-  color += uCausticColor * caustics * (0.14 + bankProximity * 0.22);
+  float plungeDist = length(vWorldPosition.xz - uPlungePoint.xy);
+  float plungeMask = smoothstep(5.8, 0.4, plungeDist) * uPlungePoint.z;
+  float plungeRings = sin(plungeDist * 7.5 - uTime * 4.8) * 0.5 + 0.5;
+  float plungeFoam = smoothstep(2.4, 0.0, plungeDist) * uPlungePoint.z;
+
+  color += uCausticColor * caustics * (0.14 + bankProximity * 0.22 + plungeMask * 0.28);
   color += uCausticColor * max(vWaveHeight * 7.0, 0.0) * 0.24;
   color += uCausticColor * vInteractiveGlow * 0.42;
+  color += mix(uCausticColor, vec3(0.95, 0.92, 0.86), 0.55) * (plungeFoam * 0.45 + plungeMask * plungeRings * 0.16);
   color = mix(color, uEdgeColor, bankProximity * 0.24);
 
   gl_FragColor = vec4(color, 0.96);

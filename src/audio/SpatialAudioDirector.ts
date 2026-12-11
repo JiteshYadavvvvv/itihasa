@@ -230,13 +230,21 @@ export class SpatialAudioDirector {
     };
   }
 
-  public update(camera: THREE.Camera, scrollVelocity: number): void {
+  public update(camera: THREE.Camera, scrollVelocity: number, progress = 0): void {
     if (!this.ctx || this.currentState !== 'unlocked') {
       return;
     }
 
     const now = this.ctx.currentTime;
     this.syncListenerPose(camera, now);
+
+    const inStepwell = progress >= 0.48 && progress <= 0.78;
+    const stepwellDist = Math.abs(progress - 0.61) / 0.16;
+    const stepwellWeight = inStepwell ? Math.exp(-stepwellDist * stepwellDist * 1.4) : 0;
+
+    if (this.sanctuaryGain) {
+      this.sanctuaryGain.gain.setTargetAtTime(stepwellWeight * 0.9, now, 0.25);
+    }
 
     if (this.audioMode === 'sacred-waters') {
       return;
@@ -247,7 +255,7 @@ export class SpatialAudioDirector {
       const dist = Math.abs(camZ - rig.epoch.chamberZ);
 
       const normalized = dist / 21;
-      const weight = Math.exp(-normalized * normalized * 1.45);
+      const weight = Math.exp(-normalized * normalized * 1.45) * (1 - stepwellWeight * 0.6);
       const gain = weight < 0.015 ? 0 : weight;
       rig.crossfadeGain.gain.setTargetAtTime(gain, now, 0.14);
 
