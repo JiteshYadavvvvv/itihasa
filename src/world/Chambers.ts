@@ -46,7 +46,17 @@ export class Chambers {
 
   private dustMaterial: THREE.ShaderMaterial | null = null;
   private readonly foliageMaterials: THREE.ShaderMaterial[] = [];
+  private readonly heroFoliageEntries: Array<{
+    material: THREE.ShaderMaterial;
+    targetOpacity: number;
+  }> = [];
   private readonly sunbeamMaterials: THREE.ShaderMaterial[] = [];
+  private readonly heroSunbeamEntries: Array<{
+    material: THREE.ShaderMaterial;
+    targetIntensity: number;
+  }> = [];
+  private readonly jharokhaLights: THREE.PointLight[] = [];
+  private readonly jharokhaGlowMats: THREE.MeshBasicMaterial[] = [];
   private readonly khadiMaterials: THREE.ShaderMaterial[] = [];
   private readonly eraPortals: Array<{ material: THREE.ShaderMaterial; zPosition: number }> = [];
   private readonly visualReels: Array<{ reel: VisualReelTexture; zPosition: number }> = [];
@@ -91,6 +101,7 @@ export class Chambers {
     this.sculptures = new Sculptures(materials);
 
     this.buildSkyDome();
+    this.buildHeroHaveliCourtyard();
     this.buildCorridorArchitecture();
     this.buildAlcoves();
     this.buildWaterChannel();
@@ -155,6 +166,39 @@ export class Chambers {
 
   public setActiveArtifact(artifactId: string | null): void {
     this.sculptures.setActiveArtifact(artifactId);
+  }
+
+  public setHeroReveal(formT: number): void {
+    const t = THREE.MathUtils.clamp(formT, 0, 1);
+    const eased = t * t * (3 - 2 * t);
+
+    for (const entry of this.heroFoliageEntries) {
+      if (entry.material.uniforms['uOpacity']) {
+        entry.material.uniforms['uOpacity'].value = THREE.MathUtils.lerp(
+          0.08,
+          entry.targetOpacity,
+          eased
+        );
+      }
+    }
+
+    for (const entry of this.heroSunbeamEntries) {
+      if (entry.material.uniforms['uIntensity']) {
+        entry.material.uniforms['uIntensity'].value = THREE.MathUtils.lerp(
+          0.025,
+          entry.targetIntensity,
+          eased
+        );
+      }
+    }
+
+    for (const light of this.jharokhaLights) {
+      light.intensity = THREE.MathUtils.lerp(1.4, 5.6, eased);
+    }
+
+    for (const mat of this.jharokhaGlowMats) {
+      mat.color.setHex(0xffb456).multiplyScalar(THREE.MathUtils.lerp(0.35, 1.0, eased));
+    }
   }
 
   public update(
@@ -269,6 +313,224 @@ export class Chambers {
     this.root.add(skyMesh);
   }
 
+  private createCuspedArchGeometry(
+    outerHalfW: number,
+    outerH: number,
+    openingHalfW: number,
+    springH: number,
+    apexH: number,
+    depth: number,
+    lobes = 7
+  ): THREE.ExtrudeGeometry {
+    const shape = new THREE.Shape();
+    shape.moveTo(-outerHalfW, 0);
+    shape.lineTo(outerHalfW, 0);
+    shape.lineTo(outerHalfW, outerH);
+    shape.lineTo(-outerHalfW, outerH);
+    shape.closePath();
+
+    const hole = new THREE.Path();
+    hole.moveTo(-openingHalfW, 0);
+    hole.lineTo(-openingHalfW, springH);
+
+    const archSpan = apexH - springH;
+    for (let i = 0; i < lobes; i++) {
+      const t0 = i / lobes;
+      const t1 = (i + 1) / lobes;
+      const a0 = Math.PI * (1 - t0);
+      const a1 = Math.PI * (1 - t1);
+      const aMid = (a0 + a1) * 0.5;
+      const x1 = Math.cos(a1) * openingHalfW;
+      const y1 = springH + Math.sin(a1) * archSpan;
+      const bulge = 0.88;
+      const cx = Math.cos(aMid) * openingHalfW * bulge;
+      const cy = springH + Math.sin(aMid) * archSpan * bulge;
+      hole.quadraticCurveTo(cx, cy, x1, y1);
+    }
+
+    hole.lineTo(openingHalfW, 0);
+    hole.closePath();
+    shape.holes.push(hole);
+
+    return this.track(
+      new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelSize: 0.032,
+        bevelThickness: 0.032,
+        bevelSegments: 2,
+        curveSegments: 32,
+      })
+    );
+  }
+
+  private buildHeroHaveliCourtyard(): void {
+    const sandstoneMat = this.materials.createSandstoneMaterial(0xd2ad82);
+    const carvedSandstoneMat = this.materials.createSandstoneMaterial(0xb78b5d);
+    const darkShadowStoneMat = this.materials.createWetBasaltMaterial(0x52483f);
+    const brassMat = this.materials.createBrushedBrassMaterial(false);
+
+    const terraceGeo = this.track(createBeveledBeamGeometry(5.2, 0.16, 8.2, 0.03));
+    for (const side of [-4.6, 4.6]) {
+      const terrace = new THREE.Mesh(terraceGeo, carvedSandstoneMat);
+      terrace.position.set(side, 0.08, 9.2);
+      terrace.receiveShadow = true;
+      terrace.castShadow = true;
+      this.root.add(terrace);
+    }
+
+    const courtyardChannelGeo = this.track(new THREE.PlaneGeometry(4.1, 8.6, 16, 32));
+    const courtyardWater = new THREE.Mesh(courtyardChannelGeo, this.waterMaterial);
+    courtyardWater.rotation.x = -Math.PI / 2;
+    courtyardWater.position.set(0, 0.04, 7.6);
+    this.waterGroup.add(courtyardWater);
+
+    const haveliArchGeo = this.createCuspedArchGeometry(7.6, 6.4, 2.75, 2.55, 4.85, 0.68, 9);
+    const haveliFacade = new THREE.Mesh(haveliArchGeo, sandstoneMat);
+    haveliFacade.position.set(0, 0, 6.35);
+    haveliFacade.castShadow = true;
+    haveliFacade.receiveShadow = true;
+    this.root.add(haveliFacade);
+
+    const recessedDoorGeo = this.createArchGeometry(6.8, 6.2, 2.45, 2.4, 4.55, 0.72, true);
+    const recessedDoorway = new THREE.Mesh(recessedDoorGeo, darkShadowStoneMat);
+    recessedDoorway.position.set(0, 0, 5.1);
+    recessedDoorway.castShadow = true;
+    recessedDoorway.receiveShadow = true;
+    this.root.add(recessedDoorway);
+
+    const colGeo = this.track(new THREE.CylinderGeometry(0.22, 0.27, 4.2, 20));
+    const colBaseProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.42, 0),
+      new THREE.Vector2(0.4, 0.16),
+      new THREE.Vector2(0.3, 0.34),
+      new THREE.Vector2(0.27, 0.48),
+      new THREE.Vector2(0.001, 0.5),
+    ];
+    const colCapProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.23, 0),
+      new THREE.Vector2(0.38, 0.18),
+      new THREE.Vector2(0.34, 0.34),
+      new THREE.Vector2(0.45, 0.48),
+      new THREE.Vector2(0.001, 0.5),
+    ];
+    const colBaseGeo = this.track(new THREE.LatheGeometry(colBaseProfile, 32));
+    const colCapGeo = this.track(new THREE.LatheGeometry(colCapProfile, 32));
+
+    const columnPositions: Array<[number, number]> = [
+      [-3.15, 7.12],
+      [3.15, 7.12],
+      [-5.9, 8.35],
+      [5.9, 8.35],
+    ];
+    for (const [cx, cz] of columnPositions) {
+      const cg = new THREE.Group();
+      cg.position.set(cx, 0.14, cz);
+      const base = new THREE.Mesh(colBaseGeo, carvedSandstoneMat);
+      base.castShadow = true;
+      cg.add(base);
+      const shaft = new THREE.Mesh(colGeo, sandstoneMat);
+      shaft.position.y = 2.5;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      cg.add(shaft);
+      const cap = new THREE.Mesh(colCapGeo, carvedSandstoneMat);
+      cap.position.y = 4.6;
+      cap.castShadow = true;
+      cg.add(cap);
+      this.root.add(cg);
+    }
+
+    const corniceBar = new THREE.Mesh(
+      this.track(createBeveledBeamGeometry(15.2, 0.34, 1.1, 0.035)),
+      carvedSandstoneMat
+    );
+    corniceBar.position.set(0, 6.25, 6.72);
+    corniceBar.castShadow = true;
+    this.root.add(corniceBar);
+
+    const finialProfile = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(0.24, 0),
+      new THREE.Vector2(0.28, 0.18),
+      new THREE.Vector2(0.16, 0.38),
+      new THREE.Vector2(0.08, 0.56),
+      new THREE.Vector2(0.12, 0.66),
+      new THREE.Vector2(0.001, 0.85),
+    ];
+    const finialGeo = this.track(new THREE.LatheGeometry(finialProfile, 32));
+    for (const fx of [-4.65, -2.9, 0, 2.9, 4.65]) {
+      const finial = new THREE.Mesh(finialGeo, fx === 0 ? brassMat : sandstoneMat);
+      finial.position.set(fx, 6.42, 6.72);
+      finial.castShadow = true;
+      this.root.add(finial);
+    }
+
+    const jharokhaArchGeo = this.createCuspedArchGeometry(0.92, 1.95, 0.58, 0.82, 1.56, 0.34, 5);
+    const jharokhaShelfGeo = this.track(createBeveledBeamGeometry(2.1, 0.18, 0.72, 0.03));
+    const jharokhaCorbelGeo = this.track(createBeveledBeamGeometry(0.22, 0.52, 0.56, 0.025));
+    const jharokhaRoofGeo = this.track(createBeveledBeamGeometry(2.18, 0.2, 0.78, 0.03));
+    const latticeBarGeo = this.track(createBeveledBeamGeometry(0.04, 1.42, 0.045, 0.008));
+    const latticeGlassGeo = this.track(new THREE.PlaneGeometry(1.22, 1.58));
+
+    for (const side of [-1, 1]) {
+      const jGroup = new THREE.Group();
+      jGroup.position.set(side * 4.65, 1.95, 7.12);
+
+      const frame = new THREE.Mesh(jharokhaArchGeo, carvedSandstoneMat);
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      jGroup.add(frame);
+
+      const sill = new THREE.Mesh(jharokhaShelfGeo, sandstoneMat);
+      sill.position.set(0, -0.06, 0.14);
+      sill.castShadow = true;
+      jGroup.add(sill);
+
+      for (const bx of [-0.68, 0.68]) {
+        const corbel = new THREE.Mesh(jharokhaCorbelGeo, carvedSandstoneMat);
+        corbel.position.set(bx, -0.34, 0.1);
+        jGroup.add(corbel);
+      }
+
+      const canopy = new THREE.Mesh(jharokhaRoofGeo, carvedSandstoneMat);
+      canopy.position.set(0, 1.98, 0.18);
+      canopy.rotation.x = 0.16;
+      jGroup.add(canopy);
+
+      const glowMat = this.track(
+        new THREE.MeshBasicMaterial({
+          color: 0xffb456,
+        })
+      );
+      this.jharokhaGlowMats.push(glowMat);
+      const glowBackdrop = new THREE.Mesh(latticeGlassGeo, glowMat);
+      glowBackdrop.position.set(0, 0.85, -0.02);
+      jGroup.add(glowBackdrop);
+
+      for (let i = -3; i <= 3; i++) {
+        const barA = new THREE.Mesh(latticeBarGeo, sandstoneMat);
+        barA.position.set(i * 0.16, 0.84, 0.12);
+        barA.rotation.z = Math.PI * 0.25;
+        jGroup.add(barA);
+
+        const barB = new THREE.Mesh(latticeBarGeo, sandstoneMat);
+        barB.position.set(i * 0.16, 0.84, 0.12);
+        barB.rotation.z = -Math.PI * 0.25;
+        jGroup.add(barB);
+      }
+
+      const jLight = new THREE.PointLight(0xffb456, 5.6, 12, 1.55);
+      jLight.position.set(0, 0.9, 0.85);
+      jGroup.add(jLight);
+      this.jharokhaLights.push(jLight);
+
+      this.root.add(jGroup);
+    }
+  }
+
   private createArchGeometry(
     outerHalfW: number,
     outerH: number,
@@ -356,13 +618,6 @@ export class Chambers {
         this.root.add(wall);
       }
     }
-
-    const heroArchGeo = this.createArchGeometry(6.8, 6.2, 2.95, 2.9, 5.0, 0.7, false);
-    const heroArch = new THREE.Mesh(heroArchGeo, sandstoneMat);
-    heroArch.position.set(0, 0, 6.4);
-    heroArch.castShadow = true;
-    heroArch.receiveShadow = true;
-    this.root.add(heroArch);
 
     const corridorArchGeo = this.createArchGeometry(6.2, 6.3, 3.2, 3.0, 5.0, 0.52, false);
     const pointedArchGeo = this.createArchGeometry(6.2, 6.3, 3.2, 3.0, 5.15, 0.52, true);
@@ -496,25 +751,33 @@ export class Chambers {
   private buildHangingFoliage(): void {
     const leftTex = this.track(createFoliageSilhouetteTexture('left', 512));
     const rightTex = this.track(createFoliageSilhouetteTexture('right', 512));
-    const planeGeo = this.track(new THREE.PlaneGeometry(5.6, 4.8, 8, 12));
+    const canopyTex = this.track(createFoliageSilhouetteTexture('canopy', 512));
+    const planeGeo = this.track(new THREE.PlaneGeometry(5.8, 5.0, 8, 12));
+    const canopyGeo = this.track(new THREE.PlaneGeometry(8.6, 3.8, 10, 8));
 
     const placements: Array<{
       x: number;
       y: number;
       z: number;
       rotY: number;
-      side: 'left' | 'right';
+      side: 'left' | 'right' | 'canopy';
       opacity: number;
+      isHero: boolean;
     }> = [
-      { x: -2.2, y: 3.15, z: 7.55, rotY: 0.12, side: 'left', opacity: 0.94 },
-      { x: 2.3, y: 3.3, z: 6.9, rotY: -0.14, side: 'right', opacity: 0.92 },
-      { x: -2.5, y: 3.45, z: -12, rotY: 0.16, side: 'left', opacity: 0.78 },
-      { x: 2.55, y: 3.35, z: -34, rotY: -0.15, side: 'right', opacity: 0.76 },
-      { x: -2.5, y: 3.4, z: -54, rotY: 0.14, side: 'left', opacity: 0.75 },
-      { x: 2.55, y: 3.45, z: -74, rotY: -0.14, side: 'right', opacity: 0.74 },
+      { x: -2.6, y: 3.15, z: 9.25, rotY: 0.15, side: 'left', opacity: 0.96, isHero: true },
+      { x: 2.65, y: 3.2, z: 9.05, rotY: -0.15, side: 'right', opacity: 0.95, isHero: true },
+      { x: 0.0, y: 4.35, z: 8.45, rotY: 0.0, side: 'canopy', opacity: 0.92, isHero: true },
+      { x: -2.2, y: 3.25, z: 7.55, rotY: 0.12, side: 'left', opacity: 0.9, isHero: true },
+      { x: 2.3, y: 3.3, z: 7.45, rotY: -0.14, side: 'right', opacity: 0.9, isHero: true },
+      { x: -2.5, y: 3.45, z: -12, rotY: 0.16, side: 'left', opacity: 0.78, isHero: false },
+      { x: 2.55, y: 3.35, z: -34, rotY: -0.15, side: 'right', opacity: 0.76, isHero: false },
+      { x: -2.5, y: 3.4, z: -54, rotY: 0.14, side: 'left', opacity: 0.75, isHero: false },
+      { x: 2.55, y: 3.45, z: -74, rotY: -0.14, side: 'right', opacity: 0.74, isHero: false },
     ];
 
     placements.forEach((p, idx) => {
+      const mapTex =
+        p.side === 'canopy' ? canopyTex : p.side === 'left' ? leftTex : rightTex;
       const mat = this.track(
         new THREE.ShaderMaterial({
           vertexShader: SHADERS.foliageVert,
@@ -522,11 +785,11 @@ export class Chambers {
           uniforms: {
             uTime: { value: 0 },
             uPhase: { value: idx * 1.35 },
-            uSwayAmplitude: { value: 0.14 },
-            uMap: { value: p.side === 'left' ? leftTex : rightTex },
-            uSilhouetteColor: { value: new THREE.Color(0x161511) },
-            uRimColor: { value: new THREE.Color(0xd2a86a) },
-            uOpacity: { value: p.opacity },
+            uSwayAmplitude: { value: p.isHero ? 0.18 : 0.14 },
+            uMap: { value: mapTex },
+            uSilhouetteColor: { value: new THREE.Color(0x1b2016) },
+            uRimColor: { value: new THREE.Color(0xebb56c) },
+            uOpacity: { value: p.isHero ? 0.08 : p.opacity },
           },
           transparent: true,
           depthWrite: false,
@@ -534,8 +797,11 @@ export class Chambers {
         })
       );
       this.foliageMaterials.push(mat);
+      if (p.isHero) {
+        this.heroFoliageEntries.push({ material: mat, targetOpacity: p.opacity });
+      }
 
-      const foliage = new THREE.Mesh(planeGeo, mat);
+      const foliage = new THREE.Mesh(p.side === 'canopy' ? canopyGeo : planeGeo, mat);
       foliage.position.set(p.x, p.y, p.z);
       foliage.rotation.y = p.rotY;
       this.root.add(foliage);
@@ -543,10 +809,12 @@ export class Chambers {
   }
 
   private buildSunbeams(): void {
-    const beamGeo = this.track(new THREE.PlaneGeometry(3.6, 10.5, 1, 1));
+    const beamGeo = this.track(new THREE.PlaneGeometry(3.8, 10.8, 1, 1));
 
-    for (let i = 0; i < 8; i++) {
-      const zPos = 5.4 - i * 12.2;
+    for (let i = 0; i < 9; i++) {
+      const isHero = i < 2;
+      const zPos = i === 0 ? 7.6 : i === 1 ? 5.6 : 5.4 - (i - 1) * 12.2;
+      const targetIntensity = i === 0 ? 0.28 : i === 1 ? 0.22 : 0.13;
       const mat = this.track(
         new THREE.ShaderMaterial({
           vertexShader: SHADERS.sunbeamVert,
@@ -554,7 +822,7 @@ export class Chambers {
           uniforms: {
             uTime: { value: 0 },
             uBeamColor: { value: new THREE.Color(0xffe1a6) },
-            uIntensity: { value: i === 0 ? 0.24 : 0.13 },
+            uIntensity: { value: isHero ? 0.025 : targetIntensity },
             uSeed: { value: i * 2.3 },
           },
           transparent: true,
@@ -564,11 +832,14 @@ export class Chambers {
         })
       );
       this.sunbeamMaterials.push(mat);
+      if (isHero) {
+        this.heroSunbeamEntries.push({ material: mat, targetIntensity });
+      }
 
       const beam = new THREE.Mesh(beamGeo, mat);
-      beam.position.set(i % 2 === 0 ? 0.95 : -0.85, 3.0, zPos);
-      beam.rotation.z = 0.38;
-      beam.rotation.y = i % 2 === 0 ? -0.25 : 0.25;
+      beam.position.set(i % 2 === 0 ? 1.0 : -0.9, 3.05, zPos);
+      beam.rotation.z = i === 0 ? 0.34 : 0.38;
+      beam.rotation.y = i % 2 === 0 ? -0.22 : 0.22;
       this.root.add(beam);
     }
   }

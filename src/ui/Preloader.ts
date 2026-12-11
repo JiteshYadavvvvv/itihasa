@@ -2,6 +2,7 @@ import gsap from 'gsap';
 
 export interface PreloaderOptions {
   onEnter: (withSound: boolean) => void;
+  onFormProgress?: (progress: number) => void;
   reducedMotion?: boolean;
 }
 
@@ -17,6 +18,7 @@ export class Preloader {
   private readonly digitEls: HTMLElement[];
   private readonly progressFill: HTMLElement | null;
   private readonly onEnter: (withSound: boolean) => void;
+  private readonly onFormProgress: ((progress: number) => void) | undefined;
   private readonly reducedMotion: boolean;
 
   private soundEnabled = true;
@@ -38,6 +40,7 @@ export class Preloader {
 
   constructor(options: PreloaderOptions) {
     this.onEnter = options.onEnter;
+    this.onFormProgress = options.onFormProgress;
     this.reducedMotion = options.reducedMotion ?? false;
 
     const existing = document.getElementById('preloader-gate');
@@ -82,6 +85,10 @@ export class Preloader {
 
   public get entered(): boolean {
     return this.isEntered;
+  }
+
+  public get formingProgress(): number {
+    return Math.min(Math.max(this.countState.value / 100, 0), 1);
   }
 
   public markReady(): void {
@@ -157,11 +164,11 @@ export class Preloader {
 
     this.safetyTimer = window.setTimeout(() => {
       this.markReady();
-    }, 3200);
+    }, 3400);
 
     this.countTween = gsap.to(this.countState, {
       value: 94,
-      duration: 1.95,
+      duration: this.reducedMotion ? 0.2 : 2.1,
       ease: 'power2.inOut',
       onUpdate: () => {
         this.renderCounter(this.countState.value);
@@ -187,7 +194,7 @@ export class Preloader {
     this.countTween?.kill();
     this.countTween = gsap.to(this.countState, {
       value: 100,
-      duration: 0.28,
+      duration: this.reducedMotion ? 0.05 : 0.3,
       ease: 'power2.out',
       onUpdate: () => {
         this.renderCounter(this.countState.value);
@@ -288,6 +295,14 @@ export class Preloader {
     if (this.progressFill) {
       this.progressFill.style.transform = `scaleX(${clamped / 100})`;
     }
+
+    if (this.veilEl && !this.root.classList.contains('is-hero-revealed')) {
+      const formNorm = Math.min(Math.max(rawValue / 100, 0), 1);
+      const veilAlpha = 0.92 - formNorm * 0.56;
+      this.veilEl.style.opacity = veilAlpha.toFixed(3);
+    }
+
+    this.onFormProgress?.(Math.min(Math.max(rawValue / 100, 0), 1));
 
     if (str === this.lastDigits) {
       return;

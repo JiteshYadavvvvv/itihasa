@@ -108,6 +108,7 @@ export class SplineCamera {
 
   private inspectionTarget: InspectionTarget | null = null;
   private takeoverWeight = 0;
+  private preloaderPull = 1;
   private isDisposed = false;
 
   private readonly handlePointerMoveBound: (event: PointerEvent) => void;
@@ -157,6 +158,15 @@ export class SplineCamera {
     if (this.reducedMotion) {
       this.smoothedProgress = this.targetProgress;
     }
+  }
+
+  public setPreloaderPull(formT: number, entered: boolean): void {
+    if (entered) {
+      this.preloaderPull = 1;
+      return;
+    }
+    const clamped = THREE.MathUtils.clamp(formT, 0, 1);
+    this.preloaderPull = 1 - Math.pow(1 - clamped, 2.4);
   }
 
   public setReducedMotion(enabled: boolean): void {
@@ -230,6 +240,12 @@ export class SplineCamera {
     this.splinePosScratch.y += offsetY;
     this.splineLookScratch.addScaledVector(this.rightScratch, offsetX * 0.25);
     this.splineLookScratch.y += offsetY * 0.25;
+
+    const pullRemaining = this.reducedMotion ? 0 : 1 - this.preloaderPull;
+    if (pullRemaining > 0.001) {
+      this.splinePosScratch.z += pullRemaining * 2.4;
+      this.splinePosScratch.y += pullRemaining * 0.22;
+    }
 
     if (this.inspectionTarget) {
       const inspectScale = this.reducedMotion ? 0 : 1;

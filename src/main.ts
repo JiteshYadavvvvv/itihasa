@@ -302,8 +302,16 @@ function bootstrap(): void {
 
   preloader = new Preloader({
     reducedMotion: accessibility.reducedMotion,
+    onFormProgress: (formT) => {
+      chambers?.setHeroReveal(formT);
+      engine?.setPreloaderForm(formT, false);
+      splineCamera?.setPreloaderPull(formT, false);
+    },
     onEnter: (withSound) => {
       uiOverlay?.classList.add('is-entered');
+      chambers?.setHeroReveal(1);
+      engine?.setPreloaderForm(1, true);
+      splineCamera?.setPreloaderPull(1, true);
       if (audio) {
         try {
           if (withSound) {
@@ -426,8 +434,12 @@ function bootstrap(): void {
     let signaledReady = false;
     engine.onFrame((delta, elapsed) => {
       if (preloader && !preloader.entered && splineCamera) {
+        const formT = preloader.formingProgress;
         const idleBreath = Math.sin(elapsed * 0.28) * 0.003 + 0.003;
+        splineCamera.setPreloaderPull(formT, false);
         splineCamera.setProgress(idleBreath);
+        engine?.setPreloaderForm(formT, false);
+        chambers?.setHeroReveal(formT);
       }
       splineCamera?.update(delta);
       const velocity = scrollManager?.velocity ?? 0;

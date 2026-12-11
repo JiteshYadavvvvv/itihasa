@@ -26,6 +26,9 @@ interface AtmosphereStop {
   fillIntensity: number;
 }
 
+const PRELOADER_TWILIGHT_COLOR = new THREE.Color(0x6d647d);
+const PRELOADER_GOLD_COLOR = new THREE.Color(0xffe1b0);
+
 const ATMOSPHERE_STOPS: readonly AtmosphereStop[] = [
   {
     at: 0.0,
@@ -115,6 +118,8 @@ export class Engine {
   private waterObject: THREE.Object3D | null = null;
   private waterHeight = 0.04;
   private waterMaterial: THREE.ShaderMaterial | null = null;
+  private preloaderFormT = 0;
+  private isEnteredState = false;
 
   private rafId: number | null = null;
   private isDisposed = false;
@@ -264,6 +269,11 @@ export class Engine {
     if (uHas) uHas.value = 1.0;
   }
 
+  public setPreloaderForm(formT: number, entered: boolean): void {
+    this.preloaderFormT = Math.min(Math.max(formT, 0), 1);
+    this.isEnteredState = entered;
+  }
+
   public setAtmosphere(progress: number, focusDistance = 8.5): void {
     const clamped = Math.min(Math.max(progress, 0), 1);
 
@@ -304,6 +314,40 @@ export class Engine {
     const uFocus = this.dofMaterial.uniforms['uFocusDist'];
     if (uFocus && typeof uFocus.value === 'number') {
       uFocus.value = THREE.MathUtils.lerp(uFocus.value, focusDistance, 0.08);
+    }
+
+    const uMaxBlur = this.dofMaterial.uniforms['uMaxBlur'];
+    const uAperture = this.dofMaterial.uniforms['uAperture'];
+
+    if (!this.isEnteredState) {
+      const e = this.preloaderFormT * this.preloaderFormT * (3 - 2 * this.preloaderFormT);
+      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(0.56, 1.08, e);
+      this.sunLight.intensity = THREE.MathUtils.lerp(0.62, 2.45, e);
+      this.sunLight.color.lerpColors(
+        PRELOADER_TWILIGHT_COLOR,
+        PRELOADER_GOLD_COLOR,
+        e
+      );
+      this.fillLight.intensity = THREE.MathUtils.lerp(0.45, 1.0, e);
+
+      if (uMaxBlur && typeof uMaxBlur.value === 'number') {
+        uMaxBlur.value = THREE.MathUtils.lerp(4.6, 2.1, e);
+      }
+      if (uAperture && typeof uAperture.value === 'number') {
+        uAperture.value = THREE.MathUtils.lerp(0.082, 0.042, e);
+      }
+    } else {
+      this.renderer.toneMappingExposure = THREE.MathUtils.lerp(
+        this.renderer.toneMappingExposure,
+        1.06,
+        0.08
+      );
+      if (uMaxBlur && typeof uMaxBlur.value === 'number') {
+        uMaxBlur.value = THREE.MathUtils.lerp(uMaxBlur.value, 2.2, 0.08);
+      }
+      if (uAperture && typeof uAperture.value === 'number') {
+        uAperture.value = THREE.MathUtils.lerp(uAperture.value, 0.042, 0.08);
+      }
     }
   }
 
