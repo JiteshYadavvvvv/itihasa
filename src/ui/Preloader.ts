@@ -1,5 +1,7 @@
 import gsap from 'gsap';
 
+const MILESTONE_STEPS = [0, 10, 18, 27, 41, 58, 74, 89, 100] as const;
+
 export interface PreloaderOptions {
   onEnter: (withSound: boolean) => void;
   onFormProgress?: (progress: number) => void;
@@ -25,12 +27,14 @@ export class Preloader {
   private isEntered = false;
   private isDisposed = false;
   private assetsReady = false;
-  private minDurationElapsed = false;
   private finishedTo100 = false;
   private lastDigits = '000';
+  private maxUnlockedMilestone = 18;
+  private currentStepIndex = 0;
 
   private readonly countState = { value: 0 };
-  private countTween: gsap.core.Tween | null = null;
+  private formTween: gsap.core.Tween | null = null;
+  private stepTimer: number | null = null;
   private revealTimeline: gsap.core.Timeline | null = null;
   private exitTween: gsap.core.Tween | null = null;
   private safetyTimer: number | null = null;
@@ -91,12 +95,25 @@ export class Preloader {
     return Math.min(Math.max(this.countState.value / 100, 0), 1);
   }
 
+  public setMilestone(value: number): void {
+    if (this.isDisposed) {
+      return;
+    }
+    const clamped = Math.min(Math.max(Math.round(value), 0), 100);
+    if (clamped > this.maxUnlockedMilestone) {
+      this.maxUnlockedMilestone = clamped;
+    }
+    if (clamped >= 100) {
+      this.assetsReady = true;
+    }
+  }
+
   public markReady(): void {
     if (this.assetsReady || this.isDisposed) {
       return;
     }
     this.assetsReady = true;
-    this.tryFinishTo100();
+    this.maxUnlockedMilestone = 100;
   }
 
   public setSoundEnabled(enabled: boolean): void {
@@ -150,7 +167,11 @@ export class Preloader {
       window.clearTimeout(this.safetyTimer);
       this.safetyTimer = null;
     }
-    this.countTween?.kill();
+    if (this.stepTimer !== null) {
+      window.clearTimeout(this.stepTimer);
+      this.stepTimer = null;
+    }
+    this.formTween?.kill();
     this.revealTimeline?.kill();
     this.exitTween?.kill();
     this.enterBtn.removeEventListener('click', this.handleEnterClickBound);
@@ -162,48 +183,67 @@ export class Preloader {
       gsap.set(this.heroCenterEl, { opacity: 0, y: 16 });
     }
 
-    this.safetyTimer = window.setTimeout(() => {
-      this.markReady();
-    }, 3400);
-
-    this.countTween = gsap.to(this.countState, {
-      value: 94,
-      duration: this.reducedMotion ? 0.2 : 2.1,
-      ease: 'power2.inOut',
-      onUpdate: () => {
-        this.renderCounter(this.countState.value);
-      },
-      onComplete: () => {
-        this.minDurationElapsed = true;
-        this.tryFinishTo100();
-      },
-    });
-  }
-
-  private tryFinishTo100(): void {
-    if (this.finishedTo100 || !this.minDurationElapsed || !this.assetsReady || this.isDisposed) {
+    if (this.reducedMotion) {
+      this.maxUnlockedMilestone = 100;
+      this.assetsReady = true;
+      this.countState.value = 100;
+      this.renderCounter(100);
+      this.finishedTo100 = true;
+      this.revealHero();
       return;
     }
-    this.finishedTo100 = true;
 
-    if (this.safetyTimer !== null) {
-      window.clearTimeout(this.safetyTimer);
-      this.safetyTimer = null;
-    }
+    this.safetyTimer = window.setTimeout(() => {
+      this.markReady();
+    }, 3600);
 
-    this.countTween?.kill();
-    this.countTween = gsap.to(this.countState, {
-      value: 100,
-      duration: this.reducedMotion ? 0.05 : 0.3,
-      ease: 'power2.out',
-      onUpdate: () => {
-        this.renderCounter(this.countState.value);
-      },
-      onComplete: () => {
-        this.renderCounter(100);
-        this.revealHero();
-      },
-    });
+    const advanceNextStep = (): void => {
+      if (this.isDisposed || this.finishedTo100) {
+        return;
+      }
+
+      const nextIndex = this.currentStepIndex + 1;
+      const nextMilestone = MILESTONE_STEPS[nextIndex];
+      if (nextMilestone === undefined) {
+        return;
+      }
+
+      if (nextMilestone > this.maxUnlockedMilestone) {
+        this.stepTimer = window.setTimeout(advanceNextStep, 75);
+        return;
+      }
+
+      this.currentStepIndex = nextIndex;
+      this.renderCounter(nextMilestone);
+
+      this.formTween?.kill();
+      this.formTween = gsap.to(this.countState, {
+        value: nextMilestone,
+        duration: nextMilestone === 100 ? 0.42 : 0.3,
+        ease: 'power3.out',
+        onUpdate: () => {
+          this.syncSceneVeil(this.countState.value);
+        },
+        onComplete: () => {
+          this.syncSceneVeil(nextMilestone);
+          if (nextMilestone === 100) {
+            this.finishedTo100 = true;
+            if (this.safetyTimer !== null) {
+              window.clearTimeout(this.safetyTimer);
+              this.safetyTimer = null;
+            }
+            this.revealHero();
+          }
+        },
+      });
+
+      if (nextIndex < MILESTONE_STEPS.length - 1) {
+        const stepDelay = nextMilestone >= 74 ? 320 : 250;
+        this.stepTimer = window.setTimeout(advanceNextStep, stepDelay);
+      }
+    };
+
+    this.stepTimer = window.setTimeout(advanceNextStep, 180);
   }
 
   private revealHero(): void {
@@ -288,6 +328,15 @@ export class Preloader {
     }
   }
 
+  private syncSceneVeil(rawValue: number): void {
+    const formNorm = Math.min(Math.max(rawValue / 100, 0), 1);
+    if (this.veilEl && !this.root.classList.contains('is-hero-revealed')) {
+      const veilAlpha = 0.92 - formNorm * 0.56;
+      this.veilEl.style.opacity = veilAlpha.toFixed(3);
+    }
+    this.onFormProgress?.(formNorm);
+  }
+
   private renderCounter(rawValue: number): void {
     const clamped = Math.min(Math.max(Math.round(rawValue), 0), 100);
     const str = String(clamped).padStart(3, '0');
@@ -296,13 +345,7 @@ export class Preloader {
       this.progressFill.style.transform = `scaleX(${clamped / 100})`;
     }
 
-    if (this.veilEl && !this.root.classList.contains('is-hero-revealed')) {
-      const formNorm = Math.min(Math.max(rawValue / 100, 0), 1);
-      const veilAlpha = 0.92 - formNorm * 0.56;
-      this.veilEl.style.opacity = veilAlpha.toFixed(3);
-    }
-
-    this.onFormProgress?.(Math.min(Math.max(rawValue / 100, 0), 1));
+    this.syncSceneVeil(rawValue);
 
     if (str === this.lastDigits) {
       return;
@@ -310,8 +353,16 @@ export class Preloader {
 
     this.digitEls.forEach((el, idx) => {
       const char = str[idx] ?? '0';
-      if (el.textContent !== char) {
-        el.textContent = char;
+      const glyph = el.querySelector<HTMLElement>('.preloader-digit-glyph') ?? el;
+      if (glyph.textContent !== char) {
+        glyph.textContent = char;
+        if (!this.reducedMotion) {
+          gsap.fromTo(
+            glyph,
+            { y: 12, opacity: 0.42 },
+            { y: 0, opacity: 1, duration: 0.24, ease: 'power3.out', overwrite: true }
+          );
+        }
       }
     });
     this.lastDigits = str;
@@ -326,9 +377,9 @@ export class Preloader {
       <div class="preloader-veil" aria-hidden="true"></div>
       <div class="preloader-digits-stage" aria-live="polite" aria-label="Loading progress">
         <div class="preloader-digits-cluster">
-          <span class="preloader-digit preloader-digit-hundreds" data-digit="0">0</span>
-          <span class="preloader-digit preloader-digit-tens" data-digit="1">0</span>
-          <span class="preloader-digit preloader-digit-ones" data-digit="2">0</span>
+          <span class="preloader-digit preloader-digit-hundreds" data-digit="0"><span class="preloader-digit-glyph">0</span></span>
+          <span class="preloader-digit preloader-digit-tens" data-digit="1"><span class="preloader-digit-glyph">0</span></span>
+          <span class="preloader-digit preloader-digit-ones" data-digit="2"><span class="preloader-digit-glyph">0</span></span>
         </div>
       </div>
       <div class="preloader-center">

@@ -150,6 +150,10 @@ export class Chambers {
   }> = [];
   private readonly jharokhaLights: THREE.PointLight[] = [];
   private readonly jharokhaGlowMats: THREE.MeshBasicMaterial[] = [];
+  private readonly heroFoundationGroup = new THREE.Group();
+  private readonly heroUpperGroup = new THREE.Group();
+  private readonly heroEdgeFoliageGroup = new THREE.Group();
+  private readonly jharokhaShutters: Array<{ pivot: THREE.Group; dir: number }> = [];
   private leftDoorPivot: THREE.Group | null = null;
   private rightDoorPivot: THREE.Group | null = null;
   private doorGapLight: THREE.SpotLight | null = null;
@@ -306,6 +310,31 @@ export class Chambers {
     const t = THREE.MathUtils.clamp(formT, 0, 1);
     const eased = t * t * (3 - 2 * t);
 
+    const foundationT = THREE.MathUtils.clamp(t / 0.27, 0, 1);
+    const foundationEase = 1 - Math.pow(1 - foundationT, 3);
+    this.heroFoundationGroup.position.y = THREE.MathUtils.lerp(-2.8, 0, foundationEase);
+
+    const upperT = THREE.MathUtils.clamp((t - 0.27) / 0.47, 0, 1);
+    const upperEase = 1 - Math.pow(1 - upperT, 3);
+    this.heroUpperGroup.visible = t > 0.2;
+    this.heroUpperGroup.position.y = THREE.MathUtils.lerp(1.9, 0, upperEase);
+    this.heroUpperGroup.scale.setScalar(THREE.MathUtils.lerp(0.94, 1.0, upperEase));
+
+    const framingT = THREE.MathUtils.clamp((t - 0.74) / 0.22, 0, 1);
+    const framingEase = framingT * framingT * (3 - 2 * framingT);
+    this.heroEdgeFoliageGroup.visible = t > 0.72;
+    this.heroEdgeFoliageGroup.scale.setScalar(THREE.MathUtils.lerp(0.05, 1.0, framingEase));
+
+    const shutterT = THREE.MathUtils.clamp((t - 0.86) / 0.14, 0, 1);
+    const shutterEase = shutterT * shutterT * (3 - 2 * shutterT);
+    const shutterSwing = THREE.MathUtils.degToRad(108) * shutterEase;
+    for (const shutter of this.jharokhaShutters) {
+      shutter.pivot.rotation.y = shutter.dir * shutterSwing;
+    }
+
+    const warmLightT = THREE.MathUtils.clamp((t - 0.74) / 0.26, 0, 1);
+    const warmEase = warmLightT * warmLightT * (3 - 2 * warmLightT);
+
     for (const entry of this.heroSunbeamEntries) {
       if (entry.material.uniforms['uIntensity']) {
         entry.material.uniforms['uIntensity'].value = THREE.MathUtils.lerp(
@@ -317,11 +346,11 @@ export class Chambers {
     }
 
     for (const light of this.jharokhaLights) {
-      light.intensity = THREE.MathUtils.lerp(1.4, 5.6, eased);
+      light.intensity = THREE.MathUtils.lerp(0.25, 5.8, warmEase);
     }
 
     for (const mat of this.jharokhaGlowMats) {
-      mat.color.setHex(0xffb456).multiplyScalar(THREE.MathUtils.lerp(0.35, 1.0, eased));
+      mat.color.setHex(0xffb456).multiplyScalar(THREE.MathUtils.lerp(0.18, 1.0, warmEase));
     }
   }
 
@@ -421,6 +450,10 @@ export class Chambers {
     this.khadiMaterials.length = 0;
     this.eraPortals.length = 0;
     this.diyas.length = 0;
+    this.jharokhaShutters.length = 0;
+    this.heroFoundationGroup.clear();
+    this.heroUpperGroup.clear();
+    this.heroEdgeFoliageGroup.clear();
     this.root.clear();
   }
 
@@ -510,13 +543,20 @@ export class Chambers {
     const bronzeMat = this.materials.createHammeredBronzeMaterial(0xa87e48);
     const brassMat = this.materials.createBrushedBrassMaterial(false);
 
+    this.heroFoundationGroup.name = 'hero-foundation-assembly';
+    this.heroUpperGroup.name = 'hero-upper-assembly';
+    this.heroEdgeFoliageGroup.name = 'hero-edge-framing';
+    this.root.add(this.heroFoundationGroup);
+    this.root.add(this.heroUpperGroup);
+    this.root.add(this.heroEdgeFoliageGroup);
+
     const terraceGeo = this.track(createBeveledBeamGeometry(5.6, 0.16, 8.6, 0.03));
     for (const side of [-4.8, 4.8]) {
       const terrace = new THREE.Mesh(terraceGeo, carvedSandstoneMat);
       terrace.position.set(side, 0.08, 9.4);
       terrace.receiveShadow = true;
       terrace.castShadow = true;
-      this.root.add(terrace);
+      this.heroFoundationGroup.add(terrace);
     }
 
     const courtyardChannelGeo = this.track(new THREE.PlaneGeometry(4.1, 8.6, 16, 32));
@@ -530,35 +570,35 @@ export class Chambers {
     haveliFacade.position.set(0, 0, 6.35);
     haveliFacade.castShadow = true;
     haveliFacade.receiveShadow = true;
-    this.root.add(haveliFacade);
+    this.heroFoundationGroup.add(haveliFacade);
 
     const marbleTrimGeo = this.createCuspedArchGeometry(3.38, 5.45, 2.74, 2.55, 4.85, 0.14, 9);
     const marbleArchTrim = new THREE.Mesh(marbleTrimGeo, marbleMat);
     marbleArchTrim.position.set(0, 0, 6.96);
     marbleArchTrim.castShadow = true;
     marbleArchTrim.receiveShadow = true;
-    this.root.add(marbleArchTrim);
+    this.heroFoundationGroup.add(marbleArchTrim);
 
     const vestibuleWallGeo = this.track(createBeveledBeamGeometry(0.65, 6.4, 3.8, 0.03));
     for (const side of [-2.88, 2.88]) {
       const vWall = new THREE.Mesh(vestibuleWallGeo, darkShadowStoneMat);
       vWall.position.set(side, 3.2, 4.45);
       vWall.receiveShadow = true;
-      this.root.add(vWall);
+      this.heroFoundationGroup.add(vWall);
     }
     const vestibuleCeiling = new THREE.Mesh(
       this.track(createBeveledBeamGeometry(6.4, 0.45, 3.8, 0.03)),
       darkShadowStoneMat
     );
     vestibuleCeiling.position.set(0, 5.65, 4.45);
-    this.root.add(vestibuleCeiling);
+    this.heroFoundationGroup.add(vestibuleCeiling);
 
     const recessedDoorGeo = this.createArchGeometry(6.8, 6.2, 2.55, 2.5, 4.65, 0.65, true);
     const recessedDoorway = new THREE.Mesh(recessedDoorGeo, darkShadowStoneMat);
     recessedDoorway.position.set(0, 0, 2.35);
     recessedDoorway.castShadow = true;
     recessedDoorway.receiveShadow = true;
-    this.root.add(recessedDoorway);
+    this.heroFoundationGroup.add(recessedDoorway);
 
     this.buildRoyalPalaceDoors(teakMat, bronzeMat, brassMat);
 
@@ -587,7 +627,7 @@ export class Chambers {
       crown.castShadow = true;
       bGroup.add(crown);
 
-      this.root.add(bGroup);
+      this.heroFoundationGroup.add(bGroup);
     }
 
     const colGeo = this.track(new THREE.CylinderGeometry(0.22, 0.27, 4.2, 20));
@@ -631,7 +671,7 @@ export class Chambers {
       cap.position.y = 4.6;
       cap.castShadow = true;
       cg.add(cap);
-      this.root.add(cg);
+      this.heroFoundationGroup.add(cg);
     }
 
     const corniceBar = new THREE.Mesh(
@@ -640,7 +680,7 @@ export class Chambers {
     );
     corniceBar.position.set(0, 7.1, 6.72);
     corniceBar.castShadow = true;
-    this.root.add(corniceBar);
+    this.heroUpperGroup.add(corniceBar);
 
     const chhatriPillarGeo = this.track(new THREE.CylinderGeometry(0.075, 0.095, 1.35, 16));
     const cupolaProfile = [
@@ -670,7 +710,7 @@ export class Chambers {
       dome.position.y = 1.32;
       dome.castShadow = true;
       chhatri.add(dome);
-      this.root.add(chhatri);
+      this.heroUpperGroup.add(chhatri);
     }
 
     const crestPediment = new THREE.Mesh(
@@ -678,7 +718,7 @@ export class Chambers {
       marbleMat
     );
     crestPediment.position.set(0, 7.28, 6.72);
-    this.root.add(crestPediment);
+    this.heroUpperGroup.add(crestPediment);
 
     const finialProfile = [
       new THREE.Vector2(0.001, 0),
@@ -694,7 +734,7 @@ export class Chambers {
       const finial = new THREE.Mesh(finialGeo, brassMat);
       finial.position.set(fx, fx === 0 ? 8.6 : 7.28, 6.72);
       finial.castShadow = true;
-      this.root.add(finial);
+      this.heroUpperGroup.add(finial);
     }
 
     const jharokhaArchGeo = this.createCuspedArchGeometry(0.92, 1.95, 0.58, 0.82, 1.56, 0.34, 5);
@@ -703,6 +743,9 @@ export class Chambers {
     const jharokhaRoofGeo = this.track(createBeveledBeamGeometry(2.18, 0.2, 0.78, 0.03));
     const latticeBarGeo = this.track(createBeveledBeamGeometry(0.04, 1.42, 0.045, 0.008));
     const latticeGlassGeo = this.track(new THREE.PlaneGeometry(1.22, 1.58));
+    const shutterLeafGeo = this.track(createBeveledBeamGeometry(0.58, 1.44, 0.06, 0.014));
+    const shutterBrassBarGeo = this.track(createBeveledBeamGeometry(0.42, 0.06, 0.08, 0.008));
+    const shutterBossGeo = this.track(new THREE.CylinderGeometry(0.04, 0.048, 0.03, 16));
 
     for (const side of [-1, 1]) {
       const jGroup = new THREE.Group();
@@ -751,13 +794,88 @@ export class Chambers {
         jGroup.add(barB);
       }
 
-      const jLight = new THREE.PointLight(0xffb456, 5.6, 12, 1.55);
+      for (const isLeftLeaf of [true, false]) {
+        const pivot = new THREE.Group();
+        const leafDir = isLeftLeaf ? 1 : -1;
+        pivot.position.set(isLeftLeaf ? -0.58 : 0.58, 0.78, 0.23);
+
+        const leaf = new THREE.Mesh(shutterLeafGeo, teakMat);
+        leaf.position.set(leafDir * 0.29, 0, 0);
+        leaf.castShadow = true;
+        leaf.receiveShadow = true;
+        pivot.add(leaf);
+
+        for (const barY of [-0.42, 0.42]) {
+          const bar = new THREE.Mesh(shutterBrassBarGeo, brassMat);
+          bar.position.set(leafDir * 0.29, barY, 0.01);
+          pivot.add(bar);
+        }
+
+        const boss = new THREE.Mesh(shutterBossGeo, brassMat);
+        boss.rotation.x = Math.PI / 2;
+        boss.position.set(leafDir * 0.45, 0, 0.036);
+        pivot.add(boss);
+
+        jGroup.add(pivot);
+        this.jharokhaShutters.push({
+          pivot,
+          dir: isLeftLeaf ? -1 : 1,
+        });
+      }
+
+      const jLight = new THREE.PointLight(0xffb456, 0.25, 12, 1.55);
       jLight.position.set(0, 0.9, 0.85);
       jGroup.add(jLight);
       this.jharokhaLights.push(jLight);
 
-      this.root.add(jGroup);
+      this.heroUpperGroup.add(jGroup);
     }
+
+    const leafGeo = this.track(
+      (() => {
+        const ls = new THREE.Shape();
+        ls.moveTo(0, 0);
+        ls.quadraticCurveTo(0.11, 0.16, 0, 0.36);
+        ls.quadraticCurveTo(-0.11, 0.16, 0, 0);
+        return new THREE.ShapeGeometry(ls, 10);
+      })()
+    );
+    const leafMat = this.track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1c2817,
+        roughness: 0.48,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      })
+    );
+    const branchMat = bronzeMat;
+
+    for (const side of [-1, 1]) {
+      const boughCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 4.9, 4.9, 9.1),
+        new THREE.Vector3(side * 3.8, 4.4, 9.25),
+        new THREE.Vector3(side * 3.1, 3.6, 9.3),
+        new THREE.Vector3(side * 2.75, 2.75, 9.2),
+      ]);
+      const branchGeo = this.track(new THREE.TubeGeometry(boughCurve, 20, 0.035, 8, false));
+      const branch = new THREE.Mesh(branchGeo, branchMat);
+      branch.castShadow = true;
+      this.heroEdgeFoliageGroup.add(branch);
+
+      for (let li = 0; li < 14; li++) {
+        const pt = boughCurve.getPoint(li / 13);
+        const leaf = new THREE.Mesh(leafGeo, leafMat);
+        leaf.position.copy(pt);
+        leaf.position.x += Math.sin(li * 1.9) * 0.16;
+        leaf.position.y -= (li % 3) * 0.08;
+        leaf.rotation.set(0.35 + (li % 4) * 0.18, side * 0.5 + li * 0.3, -side * (0.4 + li * 0.12));
+        leaf.scale.setScalar(0.75 + (li % 3) * 0.22);
+        leaf.castShadow = true;
+        this.heroEdgeFoliageGroup.add(leaf);
+      }
+    }
+
+    this.setHeroReveal(0);
   }
 
   private buildRoyalPalaceDoors(
@@ -847,8 +965,8 @@ export class Chambers {
 
     this.leftDoorPivot = buildDoorLeaf(true);
     this.rightDoorPivot = buildDoorLeaf(false);
-    this.root.add(this.leftDoorPivot);
-    this.root.add(this.rightDoorPivot);
+    this.heroFoundationGroup.add(this.leftDoorPivot);
+    this.heroFoundationGroup.add(this.rightDoorPivot);
 
     const spillTarget = new THREE.Object3D();
     spillTarget.position.set(0, 1.4, 8.6);

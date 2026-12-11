@@ -18,59 +18,47 @@ const OVERVIEW_CHAPTERS: readonly OverviewChapter[] = [
     line: 'Before paper or ink, memory was laid in kiln-fired brick and river silt.',
     imagePath: '/images/works/mohenjo-daro.jpg',
     zoomStart: 1.02,
-    zoomEnd: 1.15,
-    panXStart: -0.02,
-    panXEnd: 0.025,
-    panYStart: 0.01,
-    panYEnd: -0.015,
+    zoomEnd: 1.12,
+    panXStart: -0.014,
+    panXEnd: 0.018,
+    panYStart: 0.008,
+    panYEnd: -0.01,
   },
   {
     year: '250 BCE',
     era: 'CLASSICAL & GOLDEN AGE',
     line: 'Mauryan capitals and Ajanta frescoes carved eternity into living stone.',
     imagePath: '/images/works/ashoka-capital.jpg',
-    zoomStart: 1.06,
-    zoomEnd: 1.18,
-    panXStart: 0.02,
-    panXEnd: -0.02,
-    panYStart: -0.01,
-    panYEnd: 0.02,
+    zoomStart: 1.04,
+    zoomEnd: 1.14,
+    panXStart: 0.016,
+    panXEnd: -0.016,
+    panYStart: -0.008,
+    panYEnd: 0.014,
   },
   {
     year: '1632 CE',
     era: 'SULTANATE & MUGHAL',
     line: 'Symmetry met marble and jaali light—time reflected in still waters.',
     imagePath: '/images/works/taj-mahal.jpg',
-    zoomStart: 1.04,
-    zoomEnd: 1.16,
-    panXStart: -0.018,
-    panXEnd: 0.018,
-    panYStart: 0.02,
-    panYEnd: -0.012,
-  },
-  {
-    year: '1930 CE',
-    era: 'RESISTANCE & SWARAJ',
-    line: 'Along coastal salt roads and handspun khadi, quiet resolve awakened a nation.',
-    imagePath: '/images/works/swaraj-archive.jpg',
-    zoomStart: 1.03,
-    zoomEnd: 1.14,
-    panXStart: 0.022,
-    panXEnd: -0.022,
-    panYStart: 0.0,
-    panYEnd: -0.01,
+    zoomStart: 1.02,
+    zoomEnd: 1.12,
+    panXStart: -0.014,
+    panXEnd: 0.014,
+    panYStart: 0.014,
+    panYEnd: -0.008,
   },
   {
     year: '1947 CE',
     era: 'REPUBLIC & COSMOS',
-    line: 'From the threshold of sovereignty to distant orbits, five millennia endure.',
+    line: 'From peaceful marches to the dawn of sovereignty and distant stars, five millennia endure.',
     imagePath: '/images/works/republic-1947.jpg',
-    zoomStart: 1.05,
-    zoomEnd: 1.18,
-    panXStart: -0.015,
-    panXEnd: 0.02,
-    panYStart: -0.015,
-    panYEnd: 0.015,
+    zoomStart: 1.03,
+    zoomEnd: 1.13,
+    panXStart: -0.012,
+    panXEnd: 0.016,
+    panYStart: -0.01,
+    panYEnd: 0.012,
   },
 ];
 
@@ -96,6 +84,7 @@ const FRAGMENT_SHADER = `
   uniform vec3 uKenBurnsA;
   uniform vec3 uKenBurnsB;
   uniform float uMist;
+  uniform float uFade;
 
   varying vec2 vUv;
 
@@ -152,24 +141,30 @@ const FRAGMENT_SHADER = `
     vec3 colB = samplePainterly(uTexB, uvB);
     vec3 baseCol = mix(colA, colB, uMix);
 
-    float grain = (hash21(gl_FragCoord.xy * 0.75 + fract(uTime * 17.3)) - 0.5) * 0.065;
+    float leakWave = sin(uMix * 3.14159265);
+    float diagonalLeak = smoothstep(0.85, 0.0, length(vUv - vec2(0.82 - uMix * 0.25, 0.28)));
+    baseCol += vec3(0.45, 0.28, 0.12) * leakWave * (0.28 + diagonalLeak * 0.42);
+
+    float grain = (hash21(gl_FragCoord.xy * 0.75 + fract(uTime * 17.3)) - 0.5) * 0.055;
     baseCol += grain;
 
     float dustLayer = 0.0;
     for (int i = 0; i < 3; i++) {
       float fi = float(i + 1);
-      vec2 dUv = vUv * (6.0 + fi * 4.0) + vec2(sin(uTime * 0.25 + fi) * 0.4, -uTime * (0.14 + fi * 0.05));
+      vec2 dUv = vUv * (6.0 + fi * 4.0) + vec2(sin(uTime * 0.22 + fi) * 0.35, -uTime * (0.11 + fi * 0.04));
       float speck = smoothstep(0.84, 0.98, noise(dUv * 4.5));
-      dustLayer += speck * (0.16 / fi);
+      dustLayer += speck * (0.15 / fi);
     }
     baseCol += vec3(0.95, 0.81, 0.55) * dustLayer;
 
     vec2 vc = vUv - 0.5;
     float vignette = smoothstep(0.24, 0.78, length(vc * vec2(1.05, 1.18)));
-    baseCol = mix(baseCol, vec3(0.055, 0.044, 0.034), vignette * 0.76);
+    baseCol = mix(baseCol, vec3(0.045, 0.036, 0.028), vignette * 0.78);
 
     float lowerScrim = smoothstep(0.45, 0.0, vUv.y);
-    baseCol = mix(baseCol, vec3(0.05, 0.04, 0.03), lowerScrim * 0.52);
+    baseCol = mix(baseCol, vec3(0.04, 0.032, 0.025), lowerScrim * 0.54);
+
+    baseCol = mix(vec3(0.04, 0.035, 0.03), baseCol, clamp(uFade, 0.0, 1.0));
 
     float mistMask = smoothstep(0.0, 1.0, uMist);
     vec3 goldenMist = mix(vec3(0.76, 0.58, 0.34), vec3(0.97, 0.91, 0.78), 0.55 + noise(vUv * 4.0 + uTime * 0.4) * 0.35);
@@ -449,7 +444,7 @@ export class OverviewFilm {
     this.lastTickTime = now;
     this.elapsedSeconds += dt;
 
-    this.filmProgress = Math.min(this.filmProgress + dt / 14.0, 1.0);
+    this.filmProgress = Math.min(this.filmProgress + dt / 18.0, 1.0);
     this.syncUi(this.filmProgress);
     this.renderFrame();
 
@@ -567,6 +562,7 @@ export class OverviewFilm {
       'uKenBurnsA',
       'uKenBurnsB',
       'uMist',
+      'uFade',
     ];
     for (const name of names) {
       this.uniforms[name] = gl.getUniformLocation(prog, name);
@@ -636,7 +632,8 @@ export class OverviewFilm {
     const idxA = Math.min(Math.floor(scaled), total - 1);
     const idxB = Math.min(idxA + 1, total - 1);
     const localT = scaled - idxA;
-    const mixWeight = idxA === idxB ? 0 : Math.min(Math.max((localT - 0.68) / 0.32, 0), 1);
+    const mixWeight =
+      idxA === idxB ? 0 : this.smoothstep(0.56, 1.0, localT);
 
     const slideA = this.slides[idxA]!;
     const slideB = this.slides[idxB]!;
@@ -659,7 +656,8 @@ export class OverviewFilm {
     };
 
     const [ax, ay, az] = kb(slideA, localT);
-    const [bx, by, bz] = kb(slideB, Math.max(localT - 0.68, 0));
+    const [bx, by, bz] = kb(slideB, Math.max(localT - 0.56, 0) / 0.44);
+    const entryFade = this.smoothstep(0.0, 0.06, this.filmProgress);
 
     gl.uniform1f(this.uniforms['uMix'] ?? null, mixWeight);
     gl.uniform1f(this.uniforms['uTime'] ?? null, this.elapsedSeconds);
@@ -673,8 +671,14 @@ export class OverviewFilm {
     gl.uniform3f(this.uniforms['uKenBurnsA'] ?? null, ax, ay, az);
     gl.uniform3f(this.uniforms['uKenBurnsB'] ?? null, bx, by, bz);
     gl.uniform1f(this.uniforms['uMist'] ?? null, Math.min(this.mistProgress, 1));
+    gl.uniform1f(this.uniforms['uFade'] ?? null, entryFade);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private smoothstep(edge0: number, edge1: number, x: number): number {
+    const t = Math.min(Math.max((x - edge0) / Math.max(edge1 - edge0, 0.0001), 0), 1);
+    return t * t * (3 - 2 * t);
   }
 }
 

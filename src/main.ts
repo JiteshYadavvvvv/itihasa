@@ -201,6 +201,54 @@ function bootstrap(): void {
     audio = null;
   }
 
+  preloader = new Preloader({
+    reducedMotion: accessibility.reducedMotion,
+    onFormProgress: (formT) => {
+      chambers?.setHeroReveal(formT);
+      engine?.setPreloaderForm(formT, false);
+      splineCamera?.setPreloaderPull(formT, false);
+    },
+    onEnter: (withSound) => {
+      uiOverlay?.classList.add('is-entered');
+      chambers?.setHeroReveal(1);
+      chambers?.setGateState(true, scrollManager?.progress ?? 0);
+      engine?.setPreloaderForm(1, true);
+      splineCamera?.setPreloaderPull(1, true);
+      if (audio) {
+        try {
+          if (withSound) {
+            audio.setMuted(false);
+            void audio
+              .unlock()
+              .then(() => {
+                audio?.triggerGateUnlatchHarmonic();
+              })
+              .catch(() => {});
+          } else {
+            audio.setMuted(true);
+          }
+        } catch {
+          audio.setMuted(true);
+        }
+      }
+      scrollManager?.start();
+      scrollManager?.refresh();
+      splineCamera?.setProgress(scrollManager?.progress ?? 0);
+
+      if (accessibility.reducedMotion) {
+        overviewFilm.start();
+      } else {
+        enterFilmTimer = window.setTimeout(() => {
+          enterFilmTimer = null;
+          if (!allWorksOverlay.isOpen && (scrollManager?.progress ?? 0) < 0.12) {
+            overviewFilm.start();
+          }
+        }, 380);
+      }
+    },
+  });
+  preloader.setMilestone(10);
+
   try {
     if (canvas instanceof HTMLCanvasElement) {
       engine = new Engine({
@@ -208,8 +256,13 @@ function bootstrap(): void {
         maxDpr: 2,
         clearColor: 0x221c15,
       });
+      preloader.setMilestone(18);
+
       materials = new ProceduralMaterials(1024);
+      preloader.setMilestone(27);
+
       chambers = new Chambers(engine.scene, materials, engine.dpr);
+      preloader.setMilestone(41);
 
       const ripplesRef = chambers.waterMaterial.uniforms['uRipples']?.value as
         | THREE.Vector4[]
@@ -223,6 +276,7 @@ function bootstrap(): void {
         engine.dpr
       );
       chambers.registerWaterInteractionMesh(sacredWaters.waterMesh);
+      preloader.setMilestone(58);
 
       exhibitionHall = new ExhibitionHall(engine.scene, materials);
 
@@ -235,6 +289,7 @@ function bootstrap(): void {
       splineCamera = new SplineCamera({
         camera: engine.camera,
       });
+      preloader.setMilestone(74);
     }
   } catch {
     engine?.dispose();
@@ -291,53 +346,6 @@ function bootstrap(): void {
 
   timelineHud.updateProgress(0);
   editorialOverlay.syncProgress(0);
-
-  preloader = new Preloader({
-    reducedMotion: accessibility.reducedMotion,
-    onFormProgress: (formT) => {
-      chambers?.setHeroReveal(formT);
-      engine?.setPreloaderForm(formT, false);
-      splineCamera?.setPreloaderPull(formT, false);
-    },
-    onEnter: (withSound) => {
-      uiOverlay?.classList.add('is-entered');
-      chambers?.setHeroReveal(1);
-      chambers?.setGateState(true, scrollManager?.progress ?? 0);
-      engine?.setPreloaderForm(1, true);
-      splineCamera?.setPreloaderPull(1, true);
-      if (audio) {
-        try {
-          if (withSound) {
-            audio.setMuted(false);
-            void audio
-              .unlock()
-              .then(() => {
-                audio?.triggerGateUnlatchHarmonic();
-              })
-              .catch(() => {});
-          } else {
-            audio.setMuted(true);
-          }
-        } catch {
-          audio.setMuted(true);
-        }
-      }
-      scrollManager?.start();
-      scrollManager?.refresh();
-      splineCamera?.setProgress(scrollManager?.progress ?? 0);
-
-      if (accessibility.reducedMotion) {
-        overviewFilm.start();
-      } else {
-        enterFilmTimer = window.setTimeout(() => {
-          enterFilmTimer = null;
-          if (!allWorksOverlay.isOpen && (scrollManager?.progress ?? 0) < 0.12) {
-            overviewFilm.start();
-          }
-        }, 380);
-      }
-    },
-  });
 
   if (DebugGUI.isEnabled() && engine && splineCamera && scrollManager && audio) {
     try {
@@ -453,7 +461,18 @@ function bootstrap(): void {
       debugGui?.update(progress);
       if (!signaledReady) {
         signaledReady = true;
-        preloader?.markReady();
+        preloader?.setMilestone(89);
+        if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+          void document.fonts.ready
+            .then(() => {
+              preloader?.markReady();
+            })
+            .catch(() => {
+              preloader?.markReady();
+            });
+        } else {
+          preloader?.markReady();
+        }
       }
     });
 
