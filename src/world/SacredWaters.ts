@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { SHADERS } from '../shaders';
 import type { ProceduralMaterials } from './ProceduralMaterials';
-import { createFoliageSilhouetteTexture } from './ProceduralTextures';
 
 function createBeveledBeamGeometry(
   width: number,
@@ -45,7 +44,7 @@ export class SacredWaters {
   private readonly disposables: Array<{ dispose(): void }> = [];
   private readonly ripplesRef: THREE.Vector4[];
   private readonly floatingItems: FloatingLotus[] = [];
-  private readonly foliageMaterials: THREE.ShaderMaterial[] = [];
+  private readonly duskRayMaterials: THREE.ShaderMaterial[] = [];
   private readonly waterfallMaterial: THREE.ShaderMaterial;
   private readonly mistMaterial: THREE.ShaderMaterial;
 
@@ -75,7 +74,7 @@ export class SacredWaters {
     this.mistMaterial = this.buildWaterfallMist(maxDpr);
 
     this.buildLotusesAndDiyas();
-    this.buildDuskFoliage();
+    this.buildTwilightCanopyAndRays();
     this.buildCosmosTerraceAndAscent();
 
     scene.add(this.root);
@@ -95,7 +94,7 @@ export class SacredWaters {
       this.mistMaterial.uniforms['uScrollVelocity'].value = scrollVelocity;
     }
 
-    for (const mat of this.foliageMaterials) {
+    for (const mat of this.duskRayMaterials) {
       if (mat.uniforms['uTime']) {
         mat.uniforms['uTime'].value = elapsed;
       }
@@ -136,7 +135,7 @@ export class SacredWaters {
     }
     this.disposables.length = 0;
     this.floatingItems.length = 0;
-    this.foliageMaterials.length = 0;
+    this.duskRayMaterials.length = 0;
     this.root.clear();
   }
 
@@ -182,9 +181,10 @@ export class SacredWaters {
   }
 
   private buildStepwellBasin(): void {
-    const sandstoneMat = this.materials.createSandstoneMaterial(0x9b8264);
-    const darkBasaltMat = this.materials.createWetBasaltMaterial(0x746d66);
+    const sandstoneMat = this.materials.createSandstoneMaterial(0xc6a277);
+    const darkBasaltMat = this.materials.createWetBasaltMaterial(0x3b465c);
     const terracottaMat = this.materials.createTerracottaMaterial();
+    const brassMat = this.materials.createBrushedBrassMaterial(false);
 
     const subFloor = new THREE.Mesh(
       this.track(new THREE.PlaneGeometry(34, 52)),
@@ -265,12 +265,22 @@ export class SacredWaters {
       dome.position.y = 2.8;
       dome.castShadow = true;
       pGroup.add(dome);
+      const finial = new THREE.Mesh(
+        this.track(new THREE.CylinderGeometry(0.015, 0.08, 0.42, 16)),
+        brassMat
+      );
+      finial.position.y = 4.18;
+      pGroup.add(finial);
       this.root.add(pGroup);
     }
 
-    const lantern = new THREE.PointLight(0xffb86b, 4.5, 28, 1.4);
-    lantern.position.set(0, 5.2, -118);
+    const lantern = new THREE.PointLight(0xffc67d, 5.4, 30, 1.35);
+    lantern.position.set(0, 6.4, -116);
     this.root.add(lantern);
+
+    const twilightFill = new THREE.PointLight(0x4b74b8, 4.2, 34, 1.4);
+    twilightFill.position.set(0, 11.5, -120);
+    this.root.add(twilightFill);
   }
 
   private buildWaterfallWeir(): void {
@@ -325,9 +335,9 @@ export class SacredWaters {
         uniforms: {
           uTime: { value: 0 },
           uScrollVelocity: { value: 0 },
-          uWaterColor: { value: new THREE.Color(0x28434a) },
-          uFoamColor: { value: new THREE.Color(0xefe8da) },
-          uRimColor: { value: new THREE.Color(0xffcfa0) },
+          uWaterColor: { value: new THREE.Color(0x164452) },
+          uFoamColor: { value: new THREE.Color(0xf6f0e6) },
+          uRimColor: { value: new THREE.Color(0xffcd85) },
         },
         transparent: true,
         depthWrite: false,
@@ -390,64 +400,84 @@ export class SacredWaters {
 
   private buildLotusesAndDiyas(): void {
     const padMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x263523,
-        roughness: 0.72,
-        metalness: 0.05,
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1e523c,
+        roughness: 0.44,
+        metalness: 0.04,
+        clearcoat: 0.3,
       })
     );
     const petalOuterMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xdca596,
-        roughness: 0.62,
-        metalness: 0.04,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf29da8,
+        emissive: new THREE.Color(0x421624),
+        emissiveIntensity: 0.28,
+        roughness: 0.44,
+        side: THREE.DoubleSide,
       })
     );
     const petalInnerMat = this.track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xfcf6f0,
+        emissive: new THREE.Color(0x4e3522),
+        emissiveIntensity: 0.22,
+        roughness: 0.36,
+        side: THREE.DoubleSide,
+      })
+    );
+    const stamenMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xf4e3d6,
-        roughness: 0.55,
-        metalness: 0.04,
+        color: 0xf6c96a,
+        emissive: new THREE.Color(0x8e5c16),
+        emissiveIntensity: 0.4,
+        roughness: 0.38,
       })
     );
     const bowlMat = this.materials.createTerracottaMaterial();
-    const flameMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffd584 }));
+    const brassMat = this.materials.createBrushedBrassMaterial(false);
+    const flameMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffdc8e }));
 
     const padShape = new THREE.Shape();
-    padShape.absarc(0, 0, 0.34, 0.25, Math.PI * 2 - 0.25, false);
+    padShape.absarc(0, 0, 0.38, 0.2, Math.PI * 2 - 0.2, false);
     padShape.lineTo(0, 0);
     padShape.closePath();
-    const padGeo = this.track(new THREE.ShapeGeometry(padShape, 20));
+    const padGeo = this.track(new THREE.ShapeGeometry(padShape, 24));
 
     const petalShape = new THREE.Shape();
     petalShape.moveTo(0, 0);
-    petalShape.quadraticCurveTo(0.08, 0.08, 0, 0.22);
-    petalShape.quadraticCurveTo(-0.08, 0.08, 0, 0);
-    const petalGeo = this.track(new THREE.ShapeGeometry(petalShape, 8));
+    petalShape.quadraticCurveTo(0.088, 0.095, 0, 0.25);
+    petalShape.quadraticCurveTo(-0.088, 0.095, 0, 0);
+    const petalGeo = this.track(new THREE.ShapeGeometry(petalShape, 12));
+    const stamenGeo = this.track(new THREE.SphereGeometry(0.042, 12, 8));
 
-    const bowlGeo = this.track(new THREE.CylinderGeometry(0.12, 0.075, 0.05, 16));
-    const flameGeo = this.track(new THREE.OctahedronGeometry(0.03, 0));
+    const bowlGeo = this.track(new THREE.CylinderGeometry(0.125, 0.078, 0.052, 18));
+    const rimGeo = this.track(new THREE.TorusGeometry(0.12, 0.008, 8, 22));
+    const flameGeo = this.track(new THREE.OctahedronGeometry(0.032, 0));
 
     const positions: Array<[number, number, boolean]> = [
       [-4.2, -104, true],
-      [-2.4, -108, false],
-      [3.1, -106, true],
-      [4.8, -112, false],
-      [-5.6, -115, true],
-      [2.2, -118, true],
-      [-3.5, -122, false],
-      [5.4, -124, true],
-      [-6.1, -127, false],
-      [-2.1, -129, true],
-      [1.8, -130, false],
-      [5.2, -117, false],
-      [-4.6, -132, true],
-      [0.4, -114, false],
+      [-2.4, -107, false],
+      [3.1, -105, true],
+      [4.8, -110, false],
+      [-5.6, -113, true],
+      [2.1, -116, true],
+      [-3.4, -119, false],
+      [5.4, -122, true],
+      [-6.0, -125, false],
+      [-2.0, -128, true],
+      [1.8, -129, false],
+      [5.1, -115, false],
+      [-4.6, -131, true],
+      [0.4, -112, false],
+      [-0.8, -121, false],
+      [3.6, -126, false],
+      [-3.1, -101, false],
+      [1.4, -102, true],
     ];
 
     positions.forEach(([x, z, isDiya], idx) => {
       const group = new THREE.Group();
-      group.position.set(x, 0.055, z);
+      group.position.set(x, 0.056, z);
 
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.rotation.x = -Math.PI / 2;
@@ -456,80 +486,105 @@ export class SacredWaters {
 
       if (isDiya) {
         const bowl = new THREE.Mesh(bowlGeo, bowlMat);
-        bowl.position.y = 0.025;
+        bowl.position.y = 0.026;
         group.add(bowl);
 
+        const rim = new THREE.Mesh(rimGeo, brassMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = 0.05;
+        group.add(rim);
+
         const flame = new THREE.Mesh(flameGeo, flameMat);
-        flame.scale.set(0.7, 1.55, 0.7);
-        flame.position.y = 0.065;
+        flame.scale.set(0.7, 1.6, 0.7);
+        flame.position.y = 0.07;
         group.add(flame);
       } else {
         for (let p = 0; p < 8; p++) {
           const angle = (p / 8) * Math.PI * 2;
           const petal = new THREE.Mesh(petalGeo, petalOuterMat);
-          petal.rotation.x = -Math.PI / 2 + 0.42;
-          petal.rotation.z = angle;
-          petal.position.set(Math.sin(angle) * 0.04, 0.02, Math.cos(angle) * 0.04);
+          petal.position.set(Math.cos(angle) * 0.036, 0.02, Math.sin(angle) * 0.036);
+          petal.rotation.y = -angle + Math.PI * 0.5;
+          petal.rotation.x = Math.PI * 0.34;
           group.add(petal);
         }
         for (let p = 0; p < 6; p++) {
-          const angle = (p / 6) * Math.PI * 2 + 0.3;
+          const angle = (p / 6) * Math.PI * 2 + 0.28;
           const inner = new THREE.Mesh(petalGeo, petalInnerMat);
-          inner.scale.setScalar(0.72);
-          inner.rotation.x = -Math.PI / 2 + 0.78;
-          inner.rotation.z = angle;
-          inner.position.set(Math.sin(angle) * 0.025, 0.032, Math.cos(angle) * 0.025);
+          inner.scale.set(0.74, 0.82, 0.74);
+          inner.position.set(Math.cos(angle) * 0.022, 0.032, Math.sin(angle) * 0.022);
+          inner.rotation.y = -angle + Math.PI * 0.5;
+          inner.rotation.x = Math.PI * 0.2;
           group.add(inner);
         }
+        const stamen = new THREE.Mesh(stamenGeo, stamenMat);
+        stamen.position.y = 0.056;
+        group.add(stamen);
       }
 
       this.root.add(group);
       this.floatingItems.push({
         group,
         baseX: x,
-        baseY: 0.055,
+        baseY: 0.056,
         baseZ: z,
         phase: idx * 1.15,
       });
     });
   }
 
-  private buildDuskFoliage(): void {
-    const leftTex = this.track(createFoliageSilhouetteTexture('left', 512));
-    const rightTex = this.track(createFoliageSilhouetteTexture('right', 512));
-    const planeGeo = this.track(new THREE.PlaneGeometry(5.8, 4.8, 8, 12));
+  private buildTwilightCanopyAndRays(): void {
+    const canopyGeo = this.track(
+      new THREE.SphereGeometry(42, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.52)
+    );
+    const canopyMat = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: SHADERS.skyVert,
+        fragmentShader: SHADERS.skyFrag,
+        uniforms: {
+          uZenithColor: { value: new THREE.Color(0x0d1e42) },
+          uHorizonColor: { value: new THREE.Color(0x4b3d64) },
+          uSunColor: { value: new THREE.Color(0xe6a664) },
+          uSunDir: { value: new THREE.Vector3(-0.24, 0.34, -0.91) },
+        },
+        side: THREE.BackSide,
+        depthWrite: false,
+      })
+    );
+    const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+    canopy.position.set(0, -1.5, -118);
+    this.root.add(canopy);
 
-    const spots: Array<{ x: number; y: number; z: number; rotY: number; side: 'left' | 'right' }> = [
-      { x: -6.2, y: 3.9, z: -102, rotY: 0.22, side: 'left' },
-      { x: 6.2, y: 4.0, z: -106, rotY: -0.24, side: 'right' },
-      { x: -5.8, y: 4.2, z: -128, rotY: 0.18, side: 'left' },
+    const rayGeo = this.track(new THREE.PlaneGeometry(4.6, 15.0, 1, 1));
+    const rayConfigs: Array<{ x: number; y: number; z: number; rz: number; ry: number; intensity: number }> = [
+      { x: -2.2, y: 6.4, z: -108, rz: 0.38, ry: 0.24, intensity: 0.24 },
+      { x: 1.8, y: 6.8, z: -118, rz: 0.34, ry: -0.18, intensity: 0.28 },
+      { x: -1.4, y: 6.6, z: -129, rz: 0.3, ry: 0.14, intensity: 0.26 },
     ];
 
-    spots.forEach((s, idx) => {
+    rayConfigs.forEach((cfg, idx) => {
       const mat = this.track(
         new THREE.ShaderMaterial({
-          vertexShader: SHADERS.foliageVert,
-          fragmentShader: SHADERS.foliageFrag,
+          vertexShader: SHADERS.sunbeamVert,
+          fragmentShader: SHADERS.sunbeamFrag,
           uniforms: {
             uTime: { value: 0 },
-            uPhase: { value: idx * 1.5 },
-            uSwayAmplitude: { value: 0.14 },
-            uMap: { value: s.side === 'left' ? leftTex : rightTex },
-            uSilhouetteColor: { value: new THREE.Color(0x141518) },
-            uRimColor: { value: new THREE.Color(0xc88e60) },
-            uOpacity: { value: 0.86 },
+            uBeamColor: { value: new THREE.Color(0xffcd85) },
+            uIntensity: { value: cfg.intensity },
+            uSeed: { value: idx * 3.1 + 1.4 },
           },
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
         })
       );
-      this.foliageMaterials.push(mat);
+      this.duskRayMaterials.push(mat);
 
-      const mesh = new THREE.Mesh(planeGeo, mat);
-      mesh.position.set(s.x, s.y, s.z);
-      mesh.rotation.y = s.rotY;
-      this.root.add(mesh);
+      const rayMesh = new THREE.Mesh(rayGeo, mat);
+      rayMesh.position.set(cfg.x, cfg.y, cfg.z);
+      rayMesh.rotation.z = cfg.rz;
+      rayMesh.rotation.y = cfg.ry;
+      this.root.add(rayMesh);
     });
   }
 

@@ -650,7 +650,7 @@ html.lenis body {
 .monumental-stage {
   position: fixed;
   left: 50%;
-  top: 46%;
+  top: 36%;
   transform: translate(-50%, -50%);
   z-index: 12;
   width: min(86vw, 62rem);
@@ -670,16 +670,16 @@ html.lenis body {
 
 .monumental-primary {
   color: #FAF6EC;
-  text-shadow: 0 4px 32px rgba(10, 8, 5, 0.72);
+  text-shadow: 0 4px 32px rgba(6, 10, 18, 0.78);
 }
 
 .monumental-mirror {
-  margin-top: 0.2rem;
-  color: rgba(230, 199, 146, 0.42);
-  transform: scaleY(-0.85);
-  filter: blur(1.4px);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 85%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 85%);
+  margin-top: 0.35rem;
+  color: rgba(230, 199, 146, 0.56);
+  transform: scaleY(-0.88);
+  filter: blur(1.1px);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.78), transparent 88%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.78), transparent 88%);
 }
 
 /* Gallery Footer & Audio Equalizer Corner */

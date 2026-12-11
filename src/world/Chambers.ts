@@ -4,7 +4,6 @@ import { EPOCHS } from '../data/epochs';
 import { SHADERS } from '../shaders';
 import { ArtworkTexture } from './ArtworkTexture';
 import type { ProceduralMaterials } from './ProceduralMaterials';
-import { createFoliageSilhouetteTexture } from './ProceduralTextures';
 
 export interface GalleryWorkHandle {
   work: ArchiveWork;
@@ -25,51 +24,51 @@ interface EraWaterStop {
 const ERA_PALETTE_STOPS: readonly EraWaterStop[] = [
   {
     at: 0.0,
-    deep: new THREE.Color(0x0d1112),
+    deep: new THREE.Color(0x050a14),
     caustic: new THREE.Color(0xe6be7a),
-    edge: new THREE.Color(0x6b5239),
+    edge: new THREE.Color(0x162236),
     beam: new THREE.Color(0xffe1a6),
     dust: new THREE.Color(0xffe6b8),
   },
   {
     at: 0.22,
-    deep: new THREE.Color(0x160e0a),
-    caustic: new THREE.Color(0xe6a35c),
-    edge: new THREE.Color(0x7c4f31),
-    beam: new THREE.Color(0xffc67d),
-    dust: new THREE.Color(0xffcfa0),
+    deep: new THREE.Color(0x060b16),
+    caustic: new THREE.Color(0xe8b570),
+    edge: new THREE.Color(0x19253c),
+    beam: new THREE.Color(0xffd28d),
+    dust: new THREE.Color(0xffe2b0),
   },
   {
     at: 0.34,
-    deep: new THREE.Color(0x130e09),
-    caustic: new THREE.Color(0xf2bf6b),
-    edge: new THREE.Color(0x7d5d38),
-    beam: new THREE.Color(0xffb457),
-    dust: new THREE.Color(0xffd28a),
+    deep: new THREE.Color(0x050914),
+    caustic: new THREE.Color(0xf2c478),
+    edge: new THREE.Color(0x1a2740),
+    beam: new THREE.Color(0xffc675),
+    dust: new THREE.Color(0xffe0a2),
   },
   {
     at: 0.45,
-    deep: new THREE.Color(0x071519),
-    caustic: new THREE.Color(0x6ec7b4),
-    edge: new THREE.Color(0x3a5f58),
-    beam: new THREE.Color(0xbde6da),
-    dust: new THREE.Color(0xd2f0e6),
+    deep: new THREE.Color(0x06101e),
+    caustic: new THREE.Color(0x8ad8c4),
+    edge: new THREE.Color(0x183044),
+    beam: new THREE.Color(0xc2eadf),
+    dust: new THREE.Color(0xd8f4ec),
   },
   {
     at: 0.56,
-    deep: new THREE.Color(0x11100e),
-    caustic: new THREE.Color(0xdccaa6),
-    edge: new THREE.Color(0x655e53),
-    beam: new THREE.Color(0xf5ead6),
-    dust: new THREE.Color(0xf3ebdc),
+    deep: new THREE.Color(0x070d1a),
+    caustic: new THREE.Color(0xe4c794),
+    edge: new THREE.Color(0x1d293e),
+    beam: new THREE.Color(0xf7ebd2),
+    dust: new THREE.Color(0xf5ecdc),
   },
   {
     at: 0.67,
-    deep: new THREE.Color(0x0c131c),
-    caustic: new THREE.Color(0xf0c27d),
-    edge: new THREE.Color(0x6a523e),
-    beam: new THREE.Color(0xffe1a6),
-    dust: new THREE.Color(0xffe6b8),
+    deep: new THREE.Color(0x071426),
+    caustic: new THREE.Color(0x7ee6c8),
+    edge: new THREE.Color(0x1c3552),
+    beam: new THREE.Color(0xffd699),
+    dust: new THREE.Color(0xffe6c0),
   },
 ];
 
@@ -144,11 +143,6 @@ export class Chambers {
   private readonly ripples: THREE.Vector4[];
 
   private dustMaterial: THREE.ShaderMaterial | null = null;
-  private readonly foliageMaterials: THREE.ShaderMaterial[] = [];
-  private readonly heroFoliageEntries: Array<{
-    material: THREE.ShaderMaterial;
-    targetOpacity: number;
-  }> = [];
   private readonly sunbeamMaterials: THREE.ShaderMaterial[] = [];
   private readonly heroSunbeamEntries: Array<{
     material: THREE.ShaderMaterial;
@@ -192,9 +186,9 @@ export class Chambers {
           uReflectionMap: { value: null },
           uHasReflection: { value: 0 },
           uRipples: { value: this.ripples },
-          uDeepColor: { value: new THREE.Color(0x0b1113) },
+          uDeepColor: { value: new THREE.Color(0x050a14) },
           uCausticColor: { value: new THREE.Color(0xe6be7a) },
-          uEdgeColor: { value: new THREE.Color(0x6b5239) },
+          uEdgeColor: { value: new THREE.Color(0x162236) },
           uPlungePoint: { value: new THREE.Vector3(-1.4, -135.2, 1.0) },
         },
         transparent: true,
@@ -206,7 +200,6 @@ export class Chambers {
     this.buildCorridorArchitecture();
     this.buildWaterChannel();
     this.buildFloatingDiyas();
-    this.buildHangingFoliage();
     this.buildSunbeams();
     this.buildDustMotes(maxDpr);
     this.buildEraPortals();
@@ -313,16 +306,6 @@ export class Chambers {
     const t = THREE.MathUtils.clamp(formT, 0, 1);
     const eased = t * t * (3 - 2 * t);
 
-    for (const entry of this.heroFoliageEntries) {
-      if (entry.material.uniforms['uOpacity']) {
-        entry.material.uniforms['uOpacity'].value = THREE.MathUtils.lerp(
-          0.08,
-          entry.targetOpacity,
-          eased
-        );
-      }
-    }
-
     for (const entry of this.heroSunbeamEntries) {
       if (entry.material.uniforms['uIntensity']) {
         entry.material.uniforms['uIntensity'].value = THREE.MathUtils.lerp(
@@ -371,12 +354,6 @@ export class Chambers {
       }
       if (this.dustMaterial.uniforms['uScrollVelocity']) {
         this.dustMaterial.uniforms['uScrollVelocity'].value = scrollVelocity;
-      }
-    }
-
-    for (const mat of this.foliageMaterials) {
-      if (mat.uniforms['uTime']) {
-        mat.uniforms['uTime'].value = elapsed;
       }
     }
 
@@ -439,8 +416,8 @@ export class Chambers {
     this.waterInteractMeshes.length = 0;
     this.workHandles.clear();
     this.hitMeshes.length = 0;
-    this.foliageMaterials.length = 0;
     this.sunbeamMaterials.length = 0;
+    this.heroSunbeamEntries.length = 0;
     this.khadiMaterials.length = 0;
     this.eraPortals.length = 0;
     this.diyas.length = 0;
@@ -459,9 +436,9 @@ export class Chambers {
         vertexShader: SHADERS.skyVert,
         fragmentShader: SHADERS.skyFrag,
         uniforms: {
-          uZenithColor: { value: new THREE.Color(0x1b1d2e) },
-          uHorizonColor: { value: new THREE.Color(0x7c593f) },
-          uSunColor: { value: new THREE.Color(0xffe1a8) },
+          uZenithColor: { value: new THREE.Color(0x0d1b3a) },
+          uHorizonColor: { value: new THREE.Color(0x3b486c) },
+          uSunColor: { value: new THREE.Color(0xffd99e) },
           uSunDir: { value: new THREE.Vector3(0.32, 0.22, -0.92) },
         },
         side: THREE.BackSide,
@@ -929,10 +906,12 @@ export class Chambers {
     const corridorLen = 104;
     const centerZ = -44;
 
-    const basaltMat = this.materials.createWetBasaltMaterial(0x9b958f);
-    const darkBasaltMat = this.materials.createWetBasaltMaterial(0x6e6862);
-    const sandstoneMat = this.materials.createSandstoneMaterial(0xceab82);
-    const teakMat = this.materials.createTeakWoodMaterial(0x7c5a3c);
+    const plasterMat = this.materials.createMidnightPlasterMaterial(0xffffff);
+    const deepPlasterMat = this.materials.createMidnightPlasterMaterial(0x8ea2c8);
+    const darkBasaltMat = this.materials.createWetBasaltMaterial(0x4f5668);
+    const curbStoneMat = this.materials.createWetBasaltMaterial(0x7c8496);
+    const brassMat = this.materials.createBrushedBrassMaterial(false);
+    const teakMat = this.materials.createTeakWoodMaterial(0x523c2a);
 
     const subFloor = new THREE.Mesh(
       this.track(new THREE.PlaneGeometry(24, corridorLen)),
@@ -943,8 +922,8 @@ export class Chambers {
     subFloor.receiveShadow = true;
     this.root.add(subFloor);
 
-    const walkwayGeo = this.track(createBeveledBeamGeometry(3.4, 0.14, corridorLen, 0.025));
-    for (const side of [-3.85, 3.85]) {
+    const walkwayGeo = this.track(createBeveledBeamGeometry(3.65, 0.14, corridorLen, 0.025));
+    for (const side of [-4.02, 4.02]) {
       const walkway = new THREE.Mesh(walkwayGeo, teakMat);
       walkway.position.set(side, 0.06, centerZ);
       walkway.receiveShadow = true;
@@ -952,40 +931,86 @@ export class Chambers {
       this.root.add(walkway);
     }
 
-    const curbGeo = this.track(createBeveledBeamGeometry(0.32, 0.18, corridorLen, 0.028));
-    for (const side of [-2.12, 2.12]) {
-      const curb = new THREE.Mesh(curbGeo, sandstoneMat);
+    const curbGeo = this.track(createBeveledBeamGeometry(0.28, 0.18, corridorLen, 0.028));
+    for (const side of [-2.18, 2.18]) {
+      const curb = new THREE.Mesh(curbGeo, curbStoneMat);
       curb.position.set(side, 0.08, centerZ);
       curb.receiveShadow = true;
       curb.castShadow = true;
       this.root.add(curb);
     }
 
-    const wallSegmentGeo = this.track(createBeveledBeamGeometry(0.85, 6.4, corridorLen, 0.04));
-    for (const side of [-5.65, 5.65]) {
-      const wall = new THREE.Mesh(wallSegmentGeo, basaltMat);
-      wall.position.set(side, 3.2, centerZ);
+    const brassInlayGeo = this.track(createBeveledBeamGeometry(0.05, 0.04, corridorLen, 0.008));
+    for (const side of [-2.06, 2.06]) {
+      const inlay = new THREE.Mesh(brassInlayGeo, brassMat);
+      inlay.position.set(side, 0.175, centerZ);
+      this.root.add(inlay);
+    }
+
+    const wallSegmentGeo = this.track(createBeveledBeamGeometry(0.75, 7.6, corridorLen, 0.04));
+    for (const side of [-5.98, 5.98]) {
+      const wall = new THREE.Mesh(wallSegmentGeo, plasterMat);
+      wall.position.set(side, 3.8, centerZ);
       wall.receiveShadow = true;
       this.root.add(wall);
     }
 
-    const corridorArchGeo = this.createArchGeometry(6.2, 6.3, 3.2, 3.0, 5.0, 0.52, false);
-    const pointedArchGeo = this.createArchGeometry(6.2, 6.3, 3.2, 3.0, 5.15, 0.52, true);
+    const dadoGeo = this.track(createBeveledBeamGeometry(0.16, 0.09, corridorLen, 0.014));
+    const dadoBaseGeo = this.track(createBeveledBeamGeometry(0.24, 0.92, corridorLen, 0.02));
+    const corniceGeo = this.track(createBeveledBeamGeometry(0.32, 0.24, corridorLen, 0.025));
+    for (const side of [-1, 1]) {
+      const dadoBase = new THREE.Mesh(dadoBaseGeo, deepPlasterMat);
+      dadoBase.position.set(side * 5.56, 0.46, centerZ);
+      this.root.add(dadoBase);
+
+      const dadoBrass = new THREE.Mesh(dadoGeo, brassMat);
+      dadoBrass.position.set(side * 5.5, 0.94, centerZ);
+      this.root.add(dadoBrass);
+
+      const cornice = new THREE.Mesh(corniceGeo, brassMat);
+      cornice.position.set(side * 5.45, 6.28, centerZ);
+      this.root.add(cornice);
+    }
+
+    const pilasterGeo = this.track(createBeveledBeamGeometry(0.42, 6.4, 0.48, 0.025));
+    const pilasterTrimGeo = this.track(new THREE.CylinderGeometry(0.024, 0.024, 6.3, 12));
+    for (let z = -5.2; z >= -90; z -= 10.6) {
+      for (const side of [-1, 1]) {
+        const pilaster = new THREE.Mesh(pilasterGeo, deepPlasterMat);
+        pilaster.position.set(side * 5.46, 3.2, z);
+        pilaster.receiveShadow = true;
+        this.root.add(pilaster);
+
+        const trim = new THREE.Mesh(pilasterTrimGeo, brassMat);
+        trim.position.set(side * 5.23, 3.18, z);
+        this.root.add(trim);
+      }
+    }
+
+    const corridorArchGeo = this.createArchGeometry(6.45, 7.6, 3.65, 3.55, 5.85, 0.54, false);
+    const pointedArchGeo = this.createArchGeometry(6.45, 7.6, 3.65, 3.55, 6.05, 0.54, true);
+    const archRibGeo = this.track(new THREE.TorusGeometry(3.64, 0.042, 12, 48, Math.PI));
+    const pierShaftGeo = this.track(new THREE.CylinderGeometry(0.048, 0.056, 3.55, 16));
 
     for (let z = 0; z >= -91; z -= 6.5) {
       const usePointed = z <= -50 && z >= -72;
-      const arch = new THREE.Mesh(usePointed ? pointedArchGeo : corridorArchGeo, basaltMat);
+      const arch = new THREE.Mesh(usePointed ? pointedArchGeo : corridorArchGeo, plasterMat);
       arch.position.set(0, 0, z);
       arch.castShadow = true;
       arch.receiveShadow = true;
       this.root.add(arch);
-    }
 
-    const corniceGeo = this.track(createBeveledBeamGeometry(0.35, 0.28, corridorLen, 0.03));
-    for (const side of [-5.1, 5.1]) {
-      const cornice = new THREE.Mesh(corniceGeo, sandstoneMat);
-      cornice.position.set(side, 5.85, centerZ);
-      this.root.add(cornice);
+      if (!usePointed) {
+        const rib = new THREE.Mesh(archRibGeo, brassMat);
+        rib.position.set(0, 3.55, z + 0.28);
+        this.root.add(rib);
+      }
+
+      for (const px of [-3.64, 3.64]) {
+        const pier = new THREE.Mesh(pierShaftGeo, brassMat);
+        pier.position.set(px, 1.775, z + 0.28);
+        this.root.add(pier);
+      }
     }
   }
 
@@ -1009,6 +1034,88 @@ export class Chambers {
         color: 0xffd788,
       })
     );
+
+    const padMat = this.track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1e4c3a,
+        roughness: 0.42,
+        metalness: 0.04,
+        clearcoat: 0.35,
+      })
+    );
+    const outerPetalMat = this.track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf4a4b4,
+        emissive: new THREE.Color(0x3a1420),
+        emissiveIntensity: 0.25,
+        roughness: 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    const innerPetalMat = this.track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xfcf2eb,
+        emissive: new THREE.Color(0x4a3520),
+        emissiveIntensity: 0.2,
+        roughness: 0.36,
+        side: THREE.DoubleSide,
+      })
+    );
+    const stamenMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xf5c86b,
+        emissive: new THREE.Color(0x885c18),
+        emissiveIntensity: 0.35,
+        roughness: 0.4,
+      })
+    );
+
+    const padShape = new THREE.Shape();
+    padShape.absarc(0, 0, 0.34, 0.16, Math.PI * 2 - 0.16, false);
+    padShape.lineTo(0, 0);
+    padShape.closePath();
+    const padGeo = this.track(new THREE.ShapeGeometry(padShape, 24));
+
+    const petalShape = new THREE.Shape();
+    petalShape.moveTo(0, 0);
+    petalShape.quadraticCurveTo(0.068, 0.09, 0, 0.21);
+    petalShape.quadraticCurveTo(-0.068, 0.09, 0, 0);
+    const petalGeo = this.track(new THREE.ShapeGeometry(petalShape, 12));
+    const stamenGeo = this.track(new THREE.SphereGeometry(0.036, 12, 8));
+
+    const buildCorridorLotus = (scale: number): THREE.Group => {
+      const lotus = new THREE.Group();
+      const pad = new THREE.Mesh(padGeo, padMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.rotation.z = Math.random() * Math.PI * 2;
+      pad.position.y = 0.004;
+      lotus.add(pad);
+
+      for (let p = 0; p < 8; p++) {
+        const angle = (p / 8) * Math.PI * 2;
+        const petal = new THREE.Mesh(petalGeo, outerPetalMat);
+        petal.position.set(Math.cos(angle) * 0.028, 0.015, Math.sin(angle) * 0.028);
+        petal.rotation.y = -angle + Math.PI * 0.5;
+        petal.rotation.x = Math.PI * 0.34;
+        lotus.add(petal);
+      }
+
+      for (let p = 0; p < 6; p++) {
+        const angle = (p / 6) * Math.PI * 2 + 0.26;
+        const petal = new THREE.Mesh(petalGeo, innerPetalMat);
+        petal.scale.set(0.76, 0.8, 0.76);
+        petal.position.set(Math.cos(angle) * 0.018, 0.024, Math.sin(angle) * 0.018);
+        petal.rotation.y = -angle + Math.PI * 0.5;
+        petal.rotation.x = Math.PI * 0.22;
+        lotus.add(petal);
+      }
+
+      const stamen = new THREE.Mesh(stamenGeo, stamenMat);
+      stamen.position.y = 0.044;
+      lotus.add(stamen);
+      lotus.scale.setScalar(scale);
+      return lotus;
+    };
 
     const bowlProfile = [
       new THREE.Vector2(0.001, 0),
@@ -1046,73 +1153,24 @@ export class Chambers {
         baseY: 0.046,
         phase: i * 1.15,
       });
+
+      if (i % 2 === 1) {
+        const lotus = buildCorridorLotus(0.92 + (i % 3) * 0.16);
+        lotus.position.set(-side * 0.84 + Math.cos(i * 1.4) * 0.25, 0.046, zPos - 2.6);
+        this.root.add(lotus);
+        this.diyas.push({
+          group: lotus,
+          baseY: 0.046,
+          phase: i * 1.45 + 0.7,
+        });
+      }
     }
 
-    for (const lz of [-24, -44, -64, -84]) {
-      const wash = new THREE.PointLight(0xffcb82, 3.2, 16, 1.6);
-      wash.position.set(0, 3.8, lz);
+    for (const lz of [-18, -36, -54, -72, -90]) {
+      const wash = new THREE.PointLight(0xffcb82, 4.4, 22, 1.45);
+      wash.position.set(0, 4.4, lz);
       this.root.add(wash);
     }
-  }
-
-  private buildHangingFoliage(): void {
-    const leftTex = this.track(createFoliageSilhouetteTexture('left', 512));
-    const rightTex = this.track(createFoliageSilhouetteTexture('right', 512));
-    const canopyTex = this.track(createFoliageSilhouetteTexture('canopy', 512));
-    const planeGeo = this.track(new THREE.PlaneGeometry(5.8, 5.0, 8, 12));
-    const canopyGeo = this.track(new THREE.PlaneGeometry(8.6, 3.8, 10, 8));
-
-    const placements: Array<{
-      x: number;
-      y: number;
-      z: number;
-      rotY: number;
-      side: 'left' | 'right' | 'canopy';
-      opacity: number;
-      isHero: boolean;
-    }> = [
-      { x: -2.6, y: 3.15, z: 9.25, rotY: 0.15, side: 'left', opacity: 0.96, isHero: true },
-      { x: 2.65, y: 3.2, z: 9.05, rotY: -0.15, side: 'right', opacity: 0.95, isHero: true },
-      { x: 0.0, y: 4.35, z: 8.45, rotY: 0.0, side: 'canopy', opacity: 0.92, isHero: true },
-      { x: -2.2, y: 3.25, z: 7.55, rotY: 0.12, side: 'left', opacity: 0.9, isHero: true },
-      { x: 2.3, y: 3.3, z: 7.45, rotY: -0.14, side: 'right', opacity: 0.9, isHero: true },
-      { x: -2.5, y: 3.45, z: -12, rotY: 0.16, side: 'left', opacity: 0.78, isHero: false },
-      { x: 2.55, y: 3.35, z: -34, rotY: -0.15, side: 'right', opacity: 0.76, isHero: false },
-      { x: -2.5, y: 3.4, z: -54, rotY: 0.14, side: 'left', opacity: 0.75, isHero: false },
-      { x: 2.55, y: 3.45, z: -74, rotY: -0.14, side: 'right', opacity: 0.74, isHero: false },
-    ];
-
-    placements.forEach((p, idx) => {
-      const mapTex =
-        p.side === 'canopy' ? canopyTex : p.side === 'left' ? leftTex : rightTex;
-      const mat = this.track(
-        new THREE.ShaderMaterial({
-          vertexShader: SHADERS.foliageVert,
-          fragmentShader: SHADERS.foliageFrag,
-          uniforms: {
-            uTime: { value: 0 },
-            uPhase: { value: idx * 1.35 },
-            uSwayAmplitude: { value: p.isHero ? 0.18 : 0.14 },
-            uMap: { value: mapTex },
-            uSilhouetteColor: { value: new THREE.Color(0x1b2016) },
-            uRimColor: { value: new THREE.Color(0xebb56c) },
-            uOpacity: { value: p.isHero ? 0.08 : p.opacity },
-          },
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        })
-      );
-      this.foliageMaterials.push(mat);
-      if (p.isHero) {
-        this.heroFoliageEntries.push({ material: mat, targetOpacity: p.opacity });
-      }
-
-      const foliage = new THREE.Mesh(p.side === 'canopy' ? canopyGeo : planeGeo, mat);
-      foliage.position.set(p.x, p.y, p.z);
-      foliage.rotation.y = p.rotY;
-      this.root.add(foliage);
-    });
   }
 
   private buildSunbeams(): void {
@@ -1210,9 +1268,9 @@ export class Chambers {
           uniforms: {
             uTime: { value: 0 },
             uProximity: { value: 0.2 },
-            uColorA: { value: new THREE.Color(0x3b3126) },
-            uColorB: { value: new THREE.Color(0x2d261f) },
-            uAccentColor: { value: new THREE.Color(0xc89a64) },
+            uColorA: { value: new THREE.Color(0x0d182c) },
+            uColorB: { value: new THREE.Color(0x182b4a) },
+            uAccentColor: { value: new THREE.Color(0xffca7a) },
           },
           transparent: true,
           depthWrite: false,
@@ -1285,36 +1343,95 @@ export class Chambers {
     }
   }
 
+  private createTitlePlaqueTexture(year: string, title: string): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 768;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#09101c';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(218, 178, 108, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#d4aa6a';
+      ctx.font = '500 26px "Space Mono", monospace';
+      ctx.fillText(year.toUpperCase(), canvas.width * 0.5, 56);
+
+      ctx.fillStyle = '#f4efe6';
+      ctx.font = '400 38px "Cormorant Garamond", Georgia, serif';
+      const clippedTitle = title.length > 32 ? `${title.slice(0, 31)}…` : title;
+      ctx.fillText(clippedTitle, canvas.width * 0.5, 114);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return this.track(tex);
+  }
+
+  private createLightWashTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(128, 30, 8, 128, 130, 175);
+      grad.addColorStop(0, 'rgba(255, 224, 168, 0.36)');
+      grad.addColorStop(0.5, 'rgba(255, 210, 140, 0.12)');
+      grad.addColorStop(1, 'rgba(255, 200, 120, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return this.track(tex);
+  }
+
   private buildCorridorFramedGallery(): void {
-    const teakMat = this.materials.createTeakWoodMaterial();
+    const teakMat = this.materials.createTeakWoodMaterial(0x523724);
     const brassMat = this.materials.createBrushedBrassMaterial(false);
     const matBoardMat = this.track(
       new THREE.MeshPhysicalMaterial({
-        color: 0x161412,
+        color: 0x0b111b,
         roughness: 0.85,
         metalness: 0.04,
       })
     );
-    const lampBulbMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffe4b2 }));
+    const lampBulbMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffe8be }));
+    const lightWashTex = this.createLightWashTexture();
+    const lightWashMat = this.track(
+      new THREE.MeshBasicMaterial({
+        map: lightWashTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
 
     const outerMoldingGeo = this.track(
-      createOrnateFrameMoldingGeometry(2.58, 1.98, 2.24, 1.64, 0.08)
+      createOrnateFrameMoldingGeometry(2.96, 2.26, 2.58, 1.88, 0.09)
     );
     const innerBrassGeo = this.track(
-      createOrnateFrameMoldingGeometry(2.28, 1.68, 2.04, 1.44, 0.04)
+      createOrnateFrameMoldingGeometry(2.62, 1.92, 2.36, 1.66, 0.045)
     );
-    const backingGeo = this.track(createBeveledBeamGeometry(2.36, 1.76, 0.03, 0.01));
-    const artPlaneGeo = this.track(new THREE.PlaneGeometry(2.04, 1.44));
+    const backingGeo = this.track(createBeveledBeamGeometry(2.74, 2.04, 0.03, 0.01));
+    const artPlaneGeo = this.track(new THREE.PlaneGeometry(2.36, 1.66));
+    const washPlaneGeo = this.track(new THREE.PlaneGeometry(2.75, 2.35));
+    const plaqueBackingGeo = this.track(createBeveledBeamGeometry(1.92, 0.38, 0.03, 0.008));
+    const plaqueFaceGeo = this.track(new THREE.PlaneGeometry(1.86, 0.34));
 
     const armCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.96, 0.02),
-      new THREE.Vector3(0, 1.16, 0.14),
-      new THREE.Vector3(0, 1.14, 0.34),
+      new THREE.Vector3(0, 1.12, 0.02),
+      new THREE.Vector3(0, 1.36, 0.16),
+      new THREE.Vector3(0, 1.34, 0.42),
     ]);
-    const armGeo = this.track(new THREE.TubeGeometry(armCurve, 14, 0.013, 8, false));
-    const hoodGeo = this.track(new THREE.CylinderGeometry(0.032, 0.042, 0.85, 16));
-    const bulbGeo = this.track(new THREE.CylinderGeometry(0.016, 0.016, 0.72, 10));
-    const hitGeo = this.track(createBeveledBeamGeometry(2.6, 2.0, 0.3, 0.02));
+    const armGeo = this.track(new THREE.TubeGeometry(armCurve, 14, 0.015, 8, false));
+    const hoodGeo = this.track(new THREE.CylinderGeometry(0.038, 0.048, 1.05, 16));
+    const bulbGeo = this.track(new THREE.CylinderGeometry(0.018, 0.018, 0.9, 10));
+    const hitGeo = this.track(createBeveledBeamGeometry(2.98, 2.3, 0.32, 0.02));
     const hitMat = this.track(new THREE.MeshBasicMaterial({ visible: false }));
 
     const corridorWorks = ARCHIVE_WORKS.slice(0, 16);
@@ -1326,8 +1443,8 @@ export class Chambers {
       const artTex = new ArtworkTexture(work);
 
       const frameGroup = new THREE.Group();
-      frameGroup.position.set(side * 5.08, 2.25, zPos);
-      frameGroup.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      frameGroup.position.set(side * 4.82, 2.38, zPos);
+      frameGroup.rotation.y = side < 0 ? Math.PI / 2 - 0.24 : -Math.PI / 2 + 0.24;
 
       const outerFrame = new THREE.Mesh(outerMoldingGeo, teakMat);
       outerFrame.castShadow = true;
@@ -1335,39 +1452,59 @@ export class Chambers {
       frameGroup.add(outerFrame);
 
       const brassFillet = new THREE.Mesh(innerBrassGeo, brassMat);
-      brassFillet.position.z = 0.04;
+      brassFillet.position.z = 0.045;
       frameGroup.add(brassFillet);
 
       const matBoard = new THREE.Mesh(backingGeo, matBoardMat);
-      matBoard.position.z = 0.032;
+      matBoard.position.z = 0.036;
       frameGroup.add(matBoard);
 
       const artMat = this.track(
         new THREE.MeshStandardMaterial({
           map: artTex.texture,
-          roughness: 0.58,
-          metalness: 0.03,
+          roughness: 0.48,
+          metalness: 0.04,
+          emissive: new THREE.Color(0x281e12),
+          emissiveIntensity: 0.16,
         })
       );
       const artMesh = new THREE.Mesh(artPlaneGeo, artMat);
-      artMesh.position.z = 0.058;
+      artMesh.position.z = 0.066;
       frameGroup.add(artMesh);
+
+      const washMesh = new THREE.Mesh(washPlaneGeo, lightWashMat);
+      washMesh.position.set(0, 0.12, 0.085);
+      frameGroup.add(washMesh);
 
       const sconceArm = new THREE.Mesh(armGeo, brassMat);
       frameGroup.add(sconceArm);
 
       const hood = new THREE.Mesh(hoodGeo, brassMat);
       hood.rotation.z = Math.PI / 2;
-      hood.position.set(0, 1.14, 0.34);
+      hood.position.set(0, 1.34, 0.42);
       frameGroup.add(hood);
 
       const bulb = new THREE.Mesh(bulbGeo, lampBulbMat);
       bulb.rotation.z = Math.PI / 2;
-      bulb.position.set(0, 1.11, 0.33);
+      bulb.position.set(0, 1.3, 0.41);
       frameGroup.add(bulb);
 
+      const plaqueBacking = new THREE.Mesh(plaqueBackingGeo, brassMat);
+      plaqueBacking.position.set(0, -1.42, 0.03);
+      frameGroup.add(plaqueBacking);
+
+      const plaqueTex = this.createTitlePlaqueTexture(work.year, work.title);
+      const plaqueFaceMat = this.track(
+        new THREE.MeshBasicMaterial({
+          map: plaqueTex,
+        })
+      );
+      const plaqueFace = new THREE.Mesh(plaqueFaceGeo, plaqueFaceMat);
+      plaqueFace.position.set(0, -1.42, 0.048);
+      frameGroup.add(plaqueFace);
+
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-      hitMesh.position.z = 0.1;
+      hitMesh.position.z = 0.12;
       hitMesh.userData = { workId: work.id };
       frameGroup.add(hitMesh);
       this.hitMeshes.push(hitMesh);

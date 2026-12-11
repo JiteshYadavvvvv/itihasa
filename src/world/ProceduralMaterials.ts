@@ -91,7 +91,7 @@ export function createGalleryEnvironment(renderer: THREE.WebGLRenderer): THREE.T
   pmrem.compileEquirectangularShader();
 
   const rigScene = new THREE.Scene();
-  rigScene.background = new THREE.Color(0x1b1612);
+  rigScene.background = new THREE.Color(0x0a101d);
 
   const geoPlane = new THREE.PlaneGeometry(1, 1);
 
@@ -115,7 +115,7 @@ export function createGalleryEnvironment(renderer: THREE.WebGLRenderer): THREE.T
 
   const coolRimPanel = new THREE.Mesh(
     geoPlane,
-    new THREE.MeshBasicMaterial({ color: 0x8ea0ba, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x4e6b9c, side: THREE.DoubleSide })
   );
   coolRimPanel.position.set(-8, 3.6, -5);
   coolRimPanel.lookAt(0, 1.5, 0);
@@ -124,7 +124,7 @@ export function createGalleryEnvironment(renderer: THREE.WebGLRenderer): THREE.T
 
   const brassFloorBounce = new THREE.Mesh(
     geoPlane,
-    new THREE.MeshBasicMaterial({ color: 0x5c422a, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x162238, side: THREE.DoubleSide })
   );
   brassFloorBounce.position.set(0, -4.5, 0);
   brassFloorBounce.rotation.x = -Math.PI / 2;
@@ -148,6 +148,7 @@ export class ProceduralMaterials {
   private readonly disposables: Array<{ dispose(): void }> = [];
 
   public readonly basaltMaps: PBRMapSet;
+  public readonly midnightPlasterMaps: PBRMapSet;
   public readonly sandstoneMaps: PBRMapSet;
   public readonly bronzeMaps: PBRMapSet;
   public readonly brassMaps: PBRMapSet;
@@ -160,24 +161,35 @@ export class ProceduralMaterials {
 
   constructor(size = 1024) {
     this.basaltMaps = this.buildStoneMaps(size, {
-      baseRgb: [36, 33, 31],
-      mortarRgb: [20, 18, 17],
+      baseRgb: [28, 32, 42],
+      mortarRgb: [22, 26, 35],
       rows: 8,
       cols: 4,
-      roughBase: 0.72,
+      roughBase: 0.66,
       wetDampBand: true,
-      normalStrength: 3.1,
+      hasMortar: false,
+      normalStrength: 1.65,
       repeat: [3, 3],
+    });
+
+    this.midnightPlasterMaps = this.buildVenetianPlasterMaps(size, {
+      baseRgb: [10, 16, 29],
+      accentRgb: [18, 29, 51],
+      roughMin: 0.56,
+      roughMax: 0.78,
+      normalStrength: 0.72,
+      repeat: [3, 2],
     });
 
     this.sandstoneMaps = this.buildStoneMaps(size, {
       baseRgb: [176, 140, 102],
-      mortarRgb: [112, 86, 61],
+      mortarRgb: [152, 118, 84],
       rows: 10,
       cols: 5,
       roughBase: 0.84,
       wetDampBand: false,
-      normalStrength: 2.5,
+      hasMortar: false,
+      normalStrength: 1.6,
       repeat: [3, 3],
     });
 
@@ -206,12 +218,28 @@ export class ProceduralMaterials {
         color: tint,
         map: this.basaltMaps.map,
         normalMap: this.basaltMaps.normalMap,
-        normalScale: new THREE.Vector2(0.85, 0.85),
+        normalScale: new THREE.Vector2(0.55, 0.55),
         roughnessMap: this.basaltMaps.roughnessMap,
-        roughness: 0.78,
-        metalness: 0.06,
-        clearcoat: 0.24,
-        clearcoatRoughness: 0.32,
+        roughness: 0.72,
+        metalness: 0.08,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.28,
+      })
+    );
+  }
+
+  public createMidnightPlasterMaterial(tint = 0xffffff): THREE.MeshPhysicalMaterial {
+    return this.track(
+      new THREE.MeshPhysicalMaterial({
+        color: tint,
+        map: this.midnightPlasterMaps.map,
+        normalMap: this.midnightPlasterMaps.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughnessMap: this.midnightPlasterMaps.roughnessMap,
+        roughness: 0.7,
+        metalness: 0.04,
+        clearcoat: 0.14,
+        clearcoatRoughness: 0.44,
       })
     );
   }
@@ -367,6 +395,7 @@ export class ProceduralMaterials {
       cols: number;
       roughBase: number;
       wetDampBand: boolean;
+      hasMortar: boolean;
       normalStrength: number;
       repeat: readonly [number, number];
     }
@@ -400,20 +429,25 @@ export class ProceduralMaterials {
 
         const seamY = Math.min(localY, 1 - localY);
         const seamX = Math.min(localX, 1 - localX);
-        const mortar = Math.min(
-          THREE.MathUtils.smoothstep(seamY, 0, 0.042),
-          THREE.MathUtils.smoothstep(seamX, 0, 0.025)
-        );
+        const mortar = cfg.hasMortar
+          ? Math.min(
+              THREE.MathUtils.smoothstep(seamY, 0, 0.042),
+              THREE.MathUtils.smoothstep(seamX, 0, 0.025)
+            )
+          : 1;
 
-        const blockVar = hash2D(rowIdx + 1, Math.floor(sx / colW) + 1) * 0.16 - 0.08;
-        const grain = fbmApprox(x * 0.72, y * 0.72) * 0.16;
-        const strata = Math.sin(y * 0.08 + fbmApprox(x * 0.2, y * 0.2) * 3.5) * 0.08;
-        const microPit = (hash2D(x * 0.31, y * 0.31) - 0.5) * 0.07;
+        const blockVar = cfg.hasMortar
+          ? hash2D(rowIdx + 1, Math.floor(sx / colW) + 1) * 0.16 - 0.08
+          : fbmApprox(x * 0.02, y * 0.02) * 0.05;
+        const grain = fbmApprox(x * 0.45, y * 0.45) * 0.14;
+        const strata =
+          Math.sin(x * 0.025 + y * 0.03 + fbmApprox(x * 0.14, y * 0.14) * 3.8) * 0.055;
+        const microPit = (hash2D(x * 0.31, y * 0.31) - 0.5) * 0.05;
 
         const h = mortar * (0.72 + grain + strata + microPit);
         heights[y * size + x] = h;
 
-        const shade = (0.86 + blockVar + grain * 0.75 + strata * 0.5) * (1 - dampness * 0.28);
+        const shade = (0.9 + blockVar + grain * 0.65 + strata * 0.4) * (1 - dampness * 0.24);
         const mixM = 1 - mortar;
 
         const r = THREE.MathUtils.clamp(
@@ -439,11 +473,91 @@ export class ProceduralMaterials {
         colorImg.data[idx + 3] = 255;
 
         const rough = THREE.MathUtils.clamp(
-          cfg.roughBase + (1 - mortar) * 0.14 - grain * 0.12 - dampness * 0.42,
+          cfg.roughBase + (1 - mortar) * 0.14 - grain * 0.1 - dampness * 0.4,
           0.16,
           0.98
         );
         const rVal = Math.round(rough * 255);
+        roughImg.data[idx] = rVal;
+        roughImg.data[idx + 1] = rVal;
+        roughImg.data[idx + 2] = rVal;
+        roughImg.data[idx + 3] = 255;
+      }
+    }
+
+    cCtx.putImageData(colorImg, 0, 0);
+    rCtx.putImageData(roughImg, 0, 0);
+
+    const map = makeCanvasTexture(colorCanvas, cfg.repeat[0], cfg.repeat[1], true);
+    const roughnessMap = makeCanvasTexture(roughCanvas, cfg.repeat[0], cfg.repeat[1], false);
+    const normalMap = buildNormalFromHeight(heights, size, cfg.normalStrength);
+    normalMap.repeat.set(cfg.repeat[0], cfg.repeat[1]);
+
+    return this.trackSet({ map, normalMap, roughnessMap });
+  }
+
+  private buildVenetianPlasterMaps(
+    size: number,
+    cfg: {
+      baseRgb: readonly [number, number, number];
+      accentRgb: readonly [number, number, number];
+      roughMin: number;
+      roughMax: number;
+      normalStrength: number;
+      repeat: readonly [number, number];
+    }
+  ): PBRMapSet {
+    const colorCanvas = document.createElement('canvas');
+    const roughCanvas = document.createElement('canvas');
+    colorCanvas.width = roughCanvas.width = size;
+    colorCanvas.height = roughCanvas.height = size;
+    const cCtx = colorCanvas.getContext('2d');
+    const rCtx = roughCanvas.getContext('2d');
+    if (!cCtx || !rCtx) {
+      throw new Error('ITIHASA: Failed to acquire 2D context for Venetian plaster maps.');
+    }
+
+    const colorImg = cCtx.createImageData(size, size);
+    const roughImg = rCtx.createImageData(size, size);
+    const heights = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const nx = (x / size) * Math.PI * 2;
+        const ny = (y / size) * Math.PI * 2;
+        const trowel =
+          Math.sin(nx * 2 + Math.cos(ny * 3) * 1.4) * 0.35 +
+          Math.cos(ny * 2 - Math.sin(nx * 3) * 1.2) * 0.35 +
+          fbmApprox(x * 0.08, y * 0.08) * 0.3;
+        const blend = THREE.MathUtils.clamp(trowel * 0.5 + 0.5, 0, 1);
+        const micro = (hash2D(x * 0.47, y * 0.47) - 0.5) * 0.025;
+
+        heights[y * size + x] = 0.5 + trowel * 0.14 + micro;
+
+        const r = THREE.MathUtils.clamp(
+          THREE.MathUtils.lerp(cfg.baseRgb[0], cfg.accentRgb[0], blend) + micro * 16,
+          0,
+          255
+        );
+        const g = THREE.MathUtils.clamp(
+          THREE.MathUtils.lerp(cfg.baseRgb[1], cfg.accentRgb[1], blend) + micro * 20,
+          0,
+          255
+        );
+        const b = THREE.MathUtils.clamp(
+          THREE.MathUtils.lerp(cfg.baseRgb[2], cfg.accentRgb[2], blend) + micro * 28,
+          0,
+          255
+        );
+
+        const idx = (y * size + x) * 4;
+        colorImg.data[idx] = Math.round(r);
+        colorImg.data[idx + 1] = Math.round(g);
+        colorImg.data[idx + 2] = Math.round(b);
+        colorImg.data[idx + 3] = 255;
+
+        const rough = THREE.MathUtils.lerp(cfg.roughMin, cfg.roughMax, 1 - blend);
+        const rVal = Math.round(THREE.MathUtils.clamp(rough, 0.2, 0.95) * 255);
         roughImg.data[idx] = rVal;
         roughImg.data[idx + 1] = rVal;
         roughImg.data[idx + 2] = rVal;

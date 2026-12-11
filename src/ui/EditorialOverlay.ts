@@ -21,8 +21,8 @@ interface MonumentalStatement {
 
 const STATEMENTS: readonly MonumentalStatement[] = [
   { center: 0.22, halfWidth: 0.045, text: 'STONE, NOT SILENCE.' },
-  { center: 0.34, halfWidth: 0.045, text: 'LAMPS OF THE GOLDEN AGE.' },
-  { center: 0.45, halfWidth: 0.045, text: 'GEOMETRY OF LIGHT.' },
+  { center: 0.34, halfWidth: 0.045, text: 'GEOMETRY OF THE COSMOS.' },
+  { center: 0.45, halfWidth: 0.045, text: 'LIGHT ACROSS MILLENNIA.' },
   { center: 0.56, halfWidth: 0.045, text: 'THREAD OF DEFIANCE.' },
   { center: 0.81, halfWidth: 0.045, text: 'DAWN OF THE REPUBLIC.' },
 ];

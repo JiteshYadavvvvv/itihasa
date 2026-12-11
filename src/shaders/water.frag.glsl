@@ -52,10 +52,10 @@ void main() {
 
   if (uHasReflection > 0.5 && vReflectionClip.w > 0.001) {
     vec2 reflUv = (vReflectionClip.xy / vReflectionClip.w) * 0.5 + 0.5;
-    vec2 distortion = normalDir.xz * 0.045 + vec2(sin(vWorldPosition.z * 2.2 + uTime * 1.4) * 0.004, 0.0);
+    vec2 distortion = normalDir.xz * 0.018 + vec2(sin(vWorldPosition.z * 1.9 + uTime * 1.25) * 0.0018, 0.0);
     vec2 sampleUv = clamp(reflUv + distortion, vec2(0.002), vec2(0.998));
     vec3 reflection = texture2D(uReflectionMap, sampleUv).rgb;
-    float reflWeight = mix(0.34, 0.8, fresnel);
+    float reflWeight = mix(0.56, 0.92, fresnel);
     color = mix(color, reflection, reflWeight);
   }
 
