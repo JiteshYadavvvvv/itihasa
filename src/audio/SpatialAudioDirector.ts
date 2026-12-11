@@ -10,6 +10,12 @@ export interface SpatialAudioOptions {
   onStateChange?: (state: AudioUnlockState) => void;
 }
 
+export interface AudioTimelineContext {
+  overviewActive?: boolean;
+  overviewProgress?: number;
+  exhibitionActive?: boolean;
+}
+
 interface ChamberAudioRig {
   epoch: EpochSpec;
   crossfadeGain: GainNode;
@@ -230,7 +236,12 @@ export class SpatialAudioDirector {
     };
   }
 
-  public update(camera: THREE.Camera, scrollVelocity: number, progress = 0): void {
+  public update(
+    camera: THREE.Camera,
+    scrollVelocity: number,
+    progress = 0,
+    context?: AudioTimelineContext
+  ): void {
     if (!this.ctx || this.currentState !== 'unlocked') {
       return;
     }
@@ -238,7 +249,9 @@ export class SpatialAudioDirector {
     const now = this.ctx.currentTime;
     this.syncListenerPose(camera, now);
 
-    const inStepwell = progress >= 0.48 && progress <= 0.78;
+    const inOverview = Boolean(context?.overviewActive);
+    const inExhibition = !inOverview && (Boolean(context?.exhibitionActive) || progress >= 0.78);
+    const inStepwell = !inOverview && !inExhibition && progress >= 0.48 && progress <= 0.78;
     const stepwellDist = Math.abs(progress - 0.61) / 0.16;
     const stepwellWeight = inStepwell ? Math.exp(-stepwellDist * stepwellDist * 1.4) : 0;
 
@@ -250,22 +263,30 @@ export class SpatialAudioDirector {
       return;
     }
 
-    const camZ = camera.position.z;
-    for (const rig of this.chambers.values()) {
-      const dist = Math.abs(camZ - rig.epoch.chamberZ);
+    const camZ = inOverview
+      ? THREE.MathUtils.lerp(-20, -134, THREE.MathUtils.clamp(context?.overviewProgress ?? 0, 0, 1))
+      : camera.position.z;
 
-      const normalized = dist / 21;
-      const weight = Math.exp(-normalized * normalized * 1.45) * (1 - stepwellWeight * 0.6);
+    for (const rig of this.chambers.values()) {
+      let weight: number;
+      if (inExhibition && rig.epoch.id === 'republic-cosmos') {
+        weight = 0.52;
+      } else {
+        const dist = Math.abs(camZ - rig.epoch.chamberZ);
+        const normalized = dist / 22;
+        weight = Math.exp(-normalized * normalized * 1.45) * (1 - stepwellWeight * 0.6);
+      }
       const gain = weight < 0.015 ? 0 : weight;
-      rig.crossfadeGain.gain.setTargetAtTime(gain, now, 0.14);
+      rig.crossfadeGain.gain.setTargetAtTime(gain, now, 0.16);
 
       rig.onUpdate?.(scrollVelocity, now);
     }
 
     if (this.masterAcousticsFilter) {
       const speedNorm = Math.min(Math.abs(scrollVelocity) / 30, 1);
-      const cutoff = 5800 + speedNorm * 4200;
-      this.masterAcousticsFilter.frequency.setTargetAtTime(cutoff, now, 0.12);
+      const baseCutoff = inExhibition ? 4600 : inOverview ? 5200 : 5800;
+      const cutoff = baseCutoff + speedNorm * 4200;
+      this.masterAcousticsFilter.frequency.setTargetAtTime(cutoff, now, 0.14);
     }
   }
 
@@ -1026,6 +1047,34 @@ export class SpatialAudioDirector {
       };
     }, 1800);
     rig.timers.push(interval);
+  }
+
+  public triggerArchiveWorkCue(epochIndex: number): void {
+    if (!this.ctx || !this.masterGain || this.currentState !== 'unlocked') {
+      return;
+    }
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const fundamentals = [261.63, 293.66, 329.63, 392.0, 440.0];
+    const freq = fundamentals[Math.abs(epochIndex) % fundamentals.length] ?? 293.66;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.022, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 1.2);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
   }
 
   private isAudioActive(): boolean {

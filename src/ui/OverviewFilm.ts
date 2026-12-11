@@ -262,6 +262,10 @@ export class OverviewFilm {
     return this.isPlaying || this.isDissolving;
   }
 
+  public get progress(): number {
+    return this.filmProgress;
+  }
+
   public get completed(): boolean {
     return this.hasFinished;
   }

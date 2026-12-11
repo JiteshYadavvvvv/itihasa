@@ -1418,6 +1418,7 @@ html.lenis body {
 .archive-ruler {
   position: relative;
   height: 2.6rem;
+  margin-bottom: 1.05rem;
   cursor: ew-resize;
   user-select: none;
   display: flex;
@@ -1453,6 +1454,7 @@ html.lenis body {
 }
 
 .archive-ruler-tick {
+  position: relative;
   cursor: pointer;
   pointer-events: auto;
   background: transparent;
@@ -1461,33 +1463,56 @@ html.lenis body {
   flex-direction: column;
   align-items: center;
   gap: 0.28rem;
-  padding: 0.2rem;
+  padding: 0.2rem 0.14rem;
 }
 
 .archive-ruler-mark {
   display: block;
   width: 1px;
-  height: 10px;
-  background: rgba(250, 246, 236, 0.35);
+  height: 9px;
+  background: rgba(250, 246, 236, 0.3);
   transition: height 180ms ease, background-color 180ms ease;
+}
+
+.archive-ruler-tick.is-milestone .archive-ruler-mark {
+  height: 12px;
+  background: rgba(230, 199, 146, 0.56);
 }
 
 .archive-ruler-tick.is-active .archive-ruler-mark,
 .archive-ruler-tick:hover .archive-ruler-mark {
-  height: 16px;
+  height: 17px;
   background: #E6C792;
 }
 
 .archive-ruler-year {
+  position: absolute;
+  top: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.08rem 0.28rem;
+  border-radius: 2px;
+  background: rgba(7, 7, 8, 0.9);
   font-family: var(--font-mono);
   font-size: 0.52rem;
   letter-spacing: 0.08em;
-  color: rgba(250, 246, 236, 0.42);
+  color: rgba(250, 246, 236, 0.48);
   white-space: nowrap;
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 160ms ease, color 160ms ease;
 }
 
+.archive-ruler-tick.is-milestone .archive-ruler-year {
+  opacity: 0.72;
+}
+
+.archive-ruler-tick:hover .archive-ruler-year,
 .archive-ruler-tick.is-active .archive-ruler-year {
+  opacity: 1;
   color: #E6C792;
+  z-index: 3;
 }
 
 .archive-footer {
@@ -1561,6 +1586,12 @@ html.lenis body {
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: clamp(1.5rem, 4vw, 3.5rem);
   align-items: center;
+  transform: translateY(16px) scale(0.96);
+  transition: transform 420ms var(--ease-architectural);
+}
+
+.work-zoom-modal.is-open .work-zoom-card {
+  transform: translateY(0) scale(1);
 }
 
 .work-zoom-frame {

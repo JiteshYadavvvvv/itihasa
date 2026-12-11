@@ -147,11 +147,16 @@ function bootstrap(): void {
   const allWorksOverlay = new AllWorksOverlay({
     onSelectEpoch: jumpToEpoch,
     onReturnToEntrance: () => {
+      overviewFilm.forceStopImmediate();
       allWorksOverlay.close();
       scrollToProgress(0);
     },
     onExitUp: () => {
       scrollToProgress(0.84);
+    },
+    onInspectWork: (work) => {
+      const epochIdx = EPOCHS.findIndex((e) => e.id === work.epochId);
+      audio?.triggerArchiveWorkCue(epochIdx >= 0 ? epochIdx : 0);
     },
     onOpenChange: (isOpen, mode) => {
       if (mode === 'modal') {
@@ -397,6 +402,8 @@ function bootstrap(): void {
       chambers?.raycastWork(ndc, engine.camera) ??
       null;
     if (workHit) {
+      const epochIdx = EPOCHS.findIndex((e) => e.id === workHit.work.epochId);
+      audio?.triggerArtifactBell(workHit.frameGroup.position, epochIdx >= 0 ? epochIdx : 0);
       allWorksOverlay.openZoomArchiveWork(workHit.work);
       return;
     }
@@ -437,7 +444,11 @@ function bootstrap(): void {
         chambers?.setEraAtmosphere(progress);
         chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
         sacredWaters?.update(elapsed, velocity);
-        audio?.update(engine.camera, velocity, progress);
+        audio?.update(engine.camera, velocity, progress, {
+          overviewActive: overviewFilm.active,
+          overviewProgress: overviewFilm.progress,
+          exhibitionActive: allWorksOverlay.isOpen || progress >= 0.8,
+        });
       }
       debugGui?.update(progress);
       if (!signaledReady) {

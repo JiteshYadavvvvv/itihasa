@@ -7,6 +7,7 @@ export interface AllWorksOverlayOptions {
   onSelectEpoch: (epochId: EpochId) => void;
   onReturnToEntrance?: () => void;
   onExitUp?: () => void;
+  onInspectWork?: (work: ArchiveWork, index: number) => void;
   onOpenChange?: (isOpen: boolean, mode: 'modal' | 'scroll-end') => void;
 }
 
@@ -21,6 +22,7 @@ export class AllWorksOverlay {
   private readonly onSelectEpoch: (epochId: EpochId) => void;
   private readonly onReturnToEntrance: (() => void) | undefined;
   private readonly onExitUp: (() => void) | undefined;
+  private readonly onInspectWork: ((work: ArchiveWork, index: number) => void) | undefined;
   private readonly onOpenChange:
     | ((isOpen: boolean, mode: 'modal' | 'scroll-end') => void)
     | undefined;
@@ -57,6 +59,7 @@ export class AllWorksOverlay {
   private mode: 'closed' | 'modal' | 'scroll-end' = 'closed';
   private activeZoomEpochId: EpochId | null = null;
   private rafId: number | null = null;
+  private lastTickTime = 0;
   private isDisposed = false;
 
   private isDraggingTrack = false;
@@ -84,6 +87,7 @@ export class AllWorksOverlay {
     this.onSelectEpoch = options.onSelectEpoch;
     this.onReturnToEntrance = options.onReturnToEntrance;
     this.onExitUp = options.onExitUp;
+    this.onInspectWork = options.onInspectWork;
     this.onOpenChange = options.onOpenChange;
 
     this.stageEl = document.getElementById('all-works-panel');
@@ -253,6 +257,12 @@ export class AllWorksOverlay {
     if (this.zoomCaptionEl) this.zoomCaptionEl.textContent = work.description;
     if (this.zoomProvenanceEl) this.zoomProvenanceEl.textContent = work.era;
 
+    const workIdx = this.works.findIndex((w) => w.id === work.id);
+    if (workIdx !== -1) {
+      this.targetIndex = workIdx;
+      this.onInspectWork?.(work, workIdx);
+    }
+
     this.zoomModalEl.hidden = false;
     window.requestAnimationFrame(() => {
       this.zoomModalEl?.classList.add('is-open');
@@ -347,10 +357,17 @@ export class AllWorksOverlay {
   }
 
   private stepIndex(delta: number): void {
-    this.targetIndex = Math.min(
+    const nextIdx = Math.min(
       Math.max(Math.round(this.targetIndex + delta), 0),
       this.works.length - 1
     );
+    this.targetIndex = nextIdx;
+    if (this.isZoomOpen) {
+      const work = this.works[nextIdx];
+      if (work) {
+        this.openZoomArchiveWork(work);
+      }
+    }
   }
 
   private onStageWheel(event: WheelEvent): void {
@@ -433,7 +450,7 @@ export class AllWorksOverlay {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (this.mode === 'closed' || this.isZoomOpen) {
+    if (this.mode === 'closed' && !this.isZoomOpen) {
       return;
     }
     if (event.key === 'ArrowRight') {
@@ -442,6 +459,12 @@ export class AllWorksOverlay {
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       this.stepIndex(-1);
+    } else if (!this.isZoomOpen && event.key === 'Home') {
+      event.preventDefault();
+      this.targetIndex = 0;
+    } else if (!this.isZoomOpen && event.key === 'End') {
+      event.preventDefault();
+      this.targetIndex = Math.max(this.works.length - 1, 0);
     }
   }
 
@@ -449,12 +472,16 @@ export class AllWorksOverlay {
     if (this.rafId !== null) {
       return;
     }
-    const tick = (): void => {
+    this.lastTickTime = performance.now();
+    const tick = (now: number): void => {
       if (this.mode === 'closed' || this.isDisposed) {
         this.rafId = null;
         return;
       }
-      this.currentIndex += (this.targetIndex - this.currentIndex) * 0.14;
+      const dt = Math.min(Math.max((now - this.lastTickTime) / 1000, 0.001), 0.05);
+      this.lastTickTime = now;
+      const damp = 1 - Math.exp(-9.5 * dt);
+      this.currentIndex += (this.targetIndex - this.currentIndex) * damp;
       this.applyPerspectiveLayout();
       this.rafId = window.requestAnimationFrame(tick);
     };
@@ -495,13 +522,14 @@ export class AllWorksOverlay {
       }
 
       const tx = offset * spacing;
+      const ty = absOff * 10;
       const tz = -absOff * 185;
       const rotY = Math.max(-44, Math.min(44, -offset * 22));
       const scale = Math.max(0.64, 1 - absOff * 0.14);
       const opacity = Math.max(0, 1 - absOff * 0.28);
 
       node.card.style.transform =
-        `translate3d(${tx.toFixed(1)}px, 0, ${tz.toFixed(1)}px) ` +
+        `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) ` +
         `rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
       node.card.style.opacity = opacity.toFixed(3);
       node.card.style.zIndex = String(Math.round(100 - absOff * 10));
@@ -605,10 +633,14 @@ export class AllWorksOverlay {
     const ticksRow = document.createElement('div');
     ticksRow.className = 'archive-ruler-ticks';
 
+    const milestoneIndices = new Set<number>([0, 4, 9, 14, 18, 22, this.works.length - 1]);
+
     this.works.forEach((work, index) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'archive-ruler-tick';
+      btn.className = milestoneIndices.has(index)
+        ? 'archive-ruler-tick is-milestone'
+        : 'archive-ruler-tick';
       btn.dataset['cursor'] = 'SCROLL';
       btn.setAttribute('aria-label', `Jump to ${work.year}: ${work.title}`);
 
