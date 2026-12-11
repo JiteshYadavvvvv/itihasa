@@ -156,7 +156,12 @@
           </div>
         </section>
 
-        <section id="prologue-overlay" class="prologue-overlay is-active" aria-label="Narrative Prologue">
+        <div id="overview-film-layer" class="overview-film-layer" hidden aria-hidden="true">
+          <canvas id="overview-film-canvas" class="overview-film-canvas"></canvas>
+          <div id="overview-mist-veil" class="overview-mist-veil"></div>
+        </div>
+
+        <section id="prologue-overlay" class="prologue-overlay" aria-hidden="true" aria-label="Historical Overview">
           <div id="prologue-year" class="prologue-year">2600 BCE</div>
 
           <div class="prologue-story" aria-live="polite">
@@ -164,11 +169,12 @@
             <p class="prologue-line"></p>
             <p class="prologue-line"></p>
             <p class="prologue-line"></p>
+            <p class="prologue-line"></p>
           </div>
 
           <div class="prologue-controls">
-            <span class="prologue-scroll-prompt">Scroll to explore</span>
-            <button id="prologue-skip" class="prologue-skip-btn" type="button" data-cursor="SCROLL">
+            <span class="prologue-scroll-prompt">Scroll or watch</span>
+            <button id="prologue-skip" class="prologue-skip-btn" type="button" data-cursor="OPEN">
               Skip
             </button>
           </div>

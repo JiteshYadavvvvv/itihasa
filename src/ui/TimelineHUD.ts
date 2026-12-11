@@ -8,7 +8,6 @@ export interface TimelineHUDOptions {
   onSelectEpoch: (epochId: EpochId) => void;
   onSelectChapter: (chapter: ChapterKey) => void;
   onToggleAllWorks: () => void;
-  onSkipPrologue: () => void;
   onToggleAudio: () => void;
   onEscape: () => void;
 }
@@ -40,7 +39,6 @@ export class TimelineHUD {
   private readonly onSelectEpoch: (epochId: EpochId) => void;
   private readonly onSelectChapter: (chapter: ChapterKey) => void;
   private readonly onToggleAllWorks: () => void;
-  private readonly onSkipPrologue: () => void;
   private readonly onToggleAudio: () => void;
   private readonly onEscape: () => void;
 
@@ -58,7 +56,6 @@ export class TimelineHUD {
   private readonly watersNavBtn: HTMLButtonElement | null;
   private readonly exhibitionNavBtn: HTMLButtonElement | null;
   private readonly allWorksNavBtn: HTMLButtonElement | null;
-  private readonly skipPrologueBtn: HTMLButtonElement | null;
   private readonly numeralButtons = new Map<EpochId, HTMLButtonElement>();
 
   private activeEpochIndex = 0;
@@ -72,7 +69,6 @@ export class TimelineHUD {
   private readonly handleWatersClickBound: (event: Event) => void;
   private readonly handleExhibitionClickBound: (event: Event) => void;
   private readonly handleAllWorksClickBound: (event: Event) => void;
-  private readonly handleSkipClickBound: (event: Event) => void;
   private readonly handleKeyDownBound: (event: KeyboardEvent) => void;
 
   constructor(options: TimelineHUDOptions) {
@@ -80,7 +76,6 @@ export class TimelineHUD {
     this.onSelectEpoch = options.onSelectEpoch;
     this.onSelectChapter = options.onSelectChapter;
     this.onToggleAllWorks = options.onToggleAllWorks;
-    this.onSkipPrologue = options.onSkipPrologue;
     this.onToggleAudio = options.onToggleAudio;
     this.onEscape = options.onEscape;
 
@@ -114,9 +109,6 @@ export class TimelineHUD {
 
     const navWorks = document.getElementById('nav-all-works');
     this.allWorksNavBtn = navWorks instanceof HTMLButtonElement ? navWorks : null;
-
-    const skipBtn = document.getElementById('prologue-skip');
-    this.skipPrologueBtn = skipBtn instanceof HTMLButtonElement ? skipBtn : null;
 
     this.buildRomanNumeralRail();
 
@@ -152,10 +144,6 @@ export class TimelineHUD {
       event.stopPropagation();
       this.onToggleAllWorks();
     };
-    this.handleSkipClickBound = (event: Event) => {
-      event.stopPropagation();
-      this.onSkipPrologue();
-    };
     this.handleKeyDownBound = this.handleKeyDown.bind(this);
 
     this.audioBtn?.addEventListener('click', this.handleAudioClickBound);
@@ -166,7 +154,6 @@ export class TimelineHUD {
     this.watersNavBtn?.addEventListener('click', this.handleWatersClickBound);
     this.exhibitionNavBtn?.addEventListener('click', this.handleExhibitionClickBound);
     this.allWorksNavBtn?.addEventListener('click', this.handleAllWorksClickBound);
-    this.skipPrologueBtn?.addEventListener('click', this.handleSkipClickBound);
     window.addEventListener('keydown', this.handleKeyDownBound);
 
     this.updateProgress(0);
@@ -262,7 +249,6 @@ export class TimelineHUD {
     this.watersNavBtn?.removeEventListener('click', this.handleWatersClickBound);
     this.exhibitionNavBtn?.removeEventListener('click', this.handleExhibitionClickBound);
     this.allWorksNavBtn?.removeEventListener('click', this.handleAllWorksClickBound);
-    this.skipPrologueBtn?.removeEventListener('click', this.handleSkipClickBound);
     window.removeEventListener('keydown', this.handleKeyDownBound);
     this.numeralButtons.clear();
   }

@@ -27,13 +27,6 @@ const STATEMENTS: readonly MonumentalStatement[] = [
   { center: 0.81, halfWidth: 0.045, text: 'DAWN OF THE REPUBLIC.' },
 ];
 
-const PROLOGUE_LINES: readonly string[] = [
-  'Before paper or ink, memory was laid in kiln-fired brick and river silt.',
-  'Across five millennia, stone colonnades caught the shifting Indian sun—',
-  'measuring stars in bronze, filtering afternoon light through carved jaali,',
-  'and carrying quiet waters down the long corridor of time.',
-];
-
 export class EditorialOverlay {
   public readonly sections: HTMLElement[] = [];
   private readonly articles = new Map<EpochId, HTMLElement>();
@@ -42,8 +35,6 @@ export class EditorialOverlay {
   private readonly onInspectRequest: (artifactId: string) => void;
   private readonly liveRegion: HTMLElement;
 
-  private readonly prologueOverlayEl: HTMLElement | null;
-  private readonly prologueLineEls: HTMLElement[];
   private readonly monumentalStageEl: HTMLElement | null;
   private readonly monumentalPrimaryEl: HTMLElement | null;
   private readonly monumentalMirrorEl: HTMLElement | null;
@@ -58,16 +49,11 @@ export class EditorialOverlay {
     this.epochs = options.epochs ?? EPOCHS;
     this.onInspectRequest = options.onInspectRequest;
 
-    this.prologueOverlayEl = document.getElementById('prologue-overlay');
-    this.prologueLineEls = Array.from(
-      document.querySelectorAll<HTMLElement>('.prologue-line')
-    );
     this.monumentalStageEl = document.getElementById('monumental-stage');
     this.monumentalPrimaryEl = document.getElementById('monumental-primary');
     this.monumentalMirrorEl = document.getElementById('monumental-mirror');
 
     this.liveRegion = this.ensureLiveRegion();
-    this.populatePrologueLines();
     this.render();
   }
 
@@ -80,21 +66,8 @@ export class EditorialOverlay {
     const inPrologue = clamped < 0.165;
     const inExhibitionEnd = clamped >= 0.905;
 
-    if (this.prologueOverlayEl) {
-      this.prologueOverlayEl.classList.toggle('is-active', inPrologue);
-      this.prologueOverlayEl.setAttribute('aria-hidden', String(!inPrologue));
-    }
-
     const uiOverlay = document.getElementById('ui-overlay');
     uiOverlay?.classList.toggle('in-epilogue', inExhibitionEnd);
-
-    const prologueNorm = Math.min(Math.max(clamped / 0.14, 0), 1);
-    const count = this.prologueLineEls.length;
-    this.prologueLineEls.forEach((lineEl, idx) => {
-      const threshold = idx / Math.max(count, 1);
-      const lit = prologueNorm >= threshold * 0.85;
-      lineEl.classList.toggle('is-lit', lit);
-    });
 
     this.syncMonumentalStatement(clamped, inExhibitionEnd);
 
@@ -159,15 +132,6 @@ export class EditorialOverlay {
     this.articles.clear();
     this.sections.length = 0;
     this.container.replaceChildren();
-  }
-
-  private populatePrologueLines(): void {
-    this.prologueLineEls.forEach((el, idx) => {
-      const text = PROLOGUE_LINES[idx];
-      if (text) {
-        el.textContent = text;
-      }
-    });
   }
 
   private syncMonumentalStatement(progress: number, suppressed: boolean): void {

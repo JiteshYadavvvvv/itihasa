@@ -13,6 +13,7 @@ import {
   AllWorksOverlay,
   CustomCursor,
   EditorialOverlay,
+  OverviewFilm,
   Preloader,
   SacredWatersOverlay,
   TimelineHUD,
@@ -63,6 +64,7 @@ function bootstrap(): void {
   let preloader: Preloader | null = null;
 
   let watersOverlayVisible = false;
+  let enterFilmTimer: number | null = null;
 
   const sacredWatersOverlay = new SacredWatersOverlay();
 
@@ -97,6 +99,19 @@ function bootstrap(): void {
     }
   };
 
+  const overviewFilm = new OverviewFilm({
+    reducedMotion: accessibility.reducedMotion,
+    onComplete: () => {
+      chambers?.setGateState(true, 0.185);
+      chambers?.setEraAtmosphere(0.185);
+      engine?.setAtmosphere(0.185, 8.5);
+      scrollToProgress(0.185, true);
+      splineCamera?.setProgress(0.185);
+      timelineHud?.updateProgress(0.185);
+      editorialOverlay.syncProgress(0.185);
+    },
+  });
+
   const editorialOverlay = new EditorialOverlay({
     container: scrollContainer,
     epochs: EPOCHS,
@@ -107,6 +122,7 @@ function bootstrap(): void {
     if (!preloader?.entered) {
       return;
     }
+    overviewFilm.forceStopImmediate();
     allWorksOverlay.close();
     const epoch = getEpochById(epochId);
     if (epoch) {
@@ -119,6 +135,12 @@ function bootstrap(): void {
       return;
     }
     allWorksOverlay.close();
+    if (chapter === 'prologue') {
+      scrollToProgress(0, true);
+      overviewFilm.start();
+      return;
+    }
+    overviewFilm.forceStopImmediate();
     scrollToProgress(CHAPTER_PROGRESS[chapter]);
   };
 
@@ -150,10 +172,8 @@ function bootstrap(): void {
       if (!preloader?.entered) {
         return;
       }
+      overviewFilm.forceStopImmediate();
       allWorksOverlay.toggle();
-    },
-    onSkipPrologue: () => {
-      jumpToEpoch('indus-valley');
     },
     onToggleAudio: () => {
       if (audio) {
@@ -240,6 +260,9 @@ function bootstrap(): void {
   try {
     scrollManager = new ScrollManager({
       onScroll: ({ progress, velocity }) => {
+        if (overviewFilm.active) {
+          overviewFilm.notifyScrollProgress(progress);
+        }
         splineCamera?.setProgress(progress);
         chambers?.setGateState(preloader?.entered ?? false, progress);
         chambers?.setEraAtmosphere(progress);
@@ -297,6 +320,17 @@ function bootstrap(): void {
       scrollManager?.start();
       scrollManager?.refresh();
       splineCamera?.setProgress(scrollManager?.progress ?? 0);
+
+      if (accessibility.reducedMotion) {
+        overviewFilm.start();
+      } else {
+        enterFilmTimer = window.setTimeout(() => {
+          enterFilmTimer = null;
+          if (!allWorksOverlay.isOpen && (scrollManager?.progress ?? 0) < 0.12) {
+            overviewFilm.start();
+          }
+        }, 380);
+      }
     },
   });
 
@@ -326,7 +360,7 @@ function bootstrap(): void {
   };
 
   const handlePointerMove = (event: PointerEvent): void => {
-    if (!preloader?.entered || !engine || allWorksOverlay.isOpen) {
+    if (!preloader?.entered || !engine || allWorksOverlay.isOpen || overviewFilm.active) {
       return;
     }
     updatePointerNdc(event);
@@ -353,7 +387,7 @@ function bootstrap(): void {
   };
 
   const handleCanvasClick = (event: MouseEvent): void => {
-    if (!preloader?.entered || !engine || allWorksOverlay.isOpen) {
+    if (!preloader?.entered || !engine || allWorksOverlay.isOpen || overviewFilm.active) {
       return;
     }
     updatePointerNdc(event);
@@ -424,9 +458,14 @@ function bootstrap(): void {
       if (canvas instanceof HTMLCanvasElement) {
         canvas.removeEventListener('click', handleCanvasClick);
       }
+      if (enterFilmTimer !== null) {
+        window.clearTimeout(enterFilmTimer);
+        enterFilmTimer = null;
+      }
       unsubscribeA11y();
       debugGui?.dispose();
       customCursor?.dispose();
+      overviewFilm.dispose();
       preloader?.dispose();
       sacredWatersOverlay.dispose();
       timelineHud?.dispose();
