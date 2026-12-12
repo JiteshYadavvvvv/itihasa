@@ -210,7 +210,7 @@ export class Chambers {
     this.materials = materials;
     this.ripples = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -100, 0));
 
-    const waterGeo = this.track(new THREE.PlaneGeometry(4.1, 109, 28, 176));
+    const waterGeo = this.track(new THREE.PlaneGeometry(4.1, 108, 28, 176));
     const shaderDef = createWaterShaderDefinition(this.ripples);
     const texSize = maxDpr >= 1.5 ? 1024 : 768;
     this.waterReflector = new Reflector(waterGeo, {
@@ -229,7 +229,7 @@ export class Chambers {
       origBeforeRender.call(this.waterReflector, renderer, scn, cam, geo, mat, grp);
     };
     this.waterReflector.rotation.x = -Math.PI / 2;
-    this.waterReflector.position.set(0, 0.04, -42.5);
+    this.waterReflector.position.set(0, 0.04, -42.0);
     this.waterReflector.name = 'gallery-water-channel';
     this.track(this.waterReflector);
 
@@ -1532,16 +1532,17 @@ export class Chambers {
     const portalZs = [-14, -34, -54, -74, -95];
 
     for (const zPos of portalZs) {
+      const isSanctuaryThreshold = zPos === -95;
       const material = this.track(
         new THREE.ShaderMaterial({
           vertexShader: SHADERS.surfaceVert,
           fragmentShader: SHADERS.eraPortalFrag,
           uniforms: {
             uTime: { value: 0 },
-            uProximity: { value: 0.2 },
-            uColorA: { value: new THREE.Color(0x0d182c) },
-            uColorB: { value: new THREE.Color(0x182b4a) },
-            uAccentColor: { value: new THREE.Color(0xffca7a) },
+            uProximity: { value: isSanctuaryThreshold ? 0.42 : 0.2 },
+            uColorA: { value: new THREE.Color(isSanctuaryThreshold ? 0x0c2146 : 0x0d182c) },
+            uColorB: { value: new THREE.Color(isSanctuaryThreshold ? 0x1e3866 : 0x182b4a) },
+            uAccentColor: { value: new THREE.Color(isSanctuaryThreshold ? 0xffd58a : 0xffca7a) },
           },
           transparent: true,
           depthWrite: false,

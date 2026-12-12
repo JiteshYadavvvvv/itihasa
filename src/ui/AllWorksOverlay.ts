@@ -32,6 +32,7 @@ export class AllWorksOverlay {
   private readonly yearEl: HTMLElement | null;
   private readonly titleEl: HTMLElement | null;
   private readonly metaEl: HTMLElement | null;
+  private readonly noteEl: HTMLElement | null;
   private readonly counterEl: HTMLElement | null;
   private readonly closeBtn: HTMLButtonElement | null;
   private readonly returnBtn: HTMLButtonElement | null;
@@ -42,6 +43,8 @@ export class AllWorksOverlay {
 
   private readonly zoomModalEl: HTMLElement | null;
   private readonly zoomImgEl: HTMLImageElement | null;
+  private readonly zoomCanvasEl: HTMLCanvasElement | null;
+  private readonly zoomCtx: CanvasRenderingContext2D | null;
   private readonly zoomYearEl: HTMLElement | null;
   private readonly zoomTitleEl: HTMLElement | null;
   private readonly zoomMetaEl: HTMLElement | null;
@@ -64,9 +67,24 @@ export class AllWorksOverlay {
 
   private isDraggingTrack = false;
   private dragStartX = 0;
+  private dragStartY = 0;
   private dragStartIndex = 0;
   private dragMoved = false;
   private isDraggingRuler = false;
+
+  private zoomRafId: number | null = null;
+  private zoomStartTime = 0;
+  private zoomPointerX = 0;
+  private zoomPointerY = 0;
+  private zoomSmoothX = 0;
+  private zoomSmoothY = 0;
+  private readonly zoomMotes = Array.from({ length: 24 }, (_, idx) => ({
+    x: ((idx * 37) % 100) / 100,
+    y: ((idx * 61) % 100) / 100,
+    r: 0.9 + (idx % 3) * 0.7,
+    speed: 0.014 + (idx % 4) * 0.006,
+    phase: idx * 0.85,
+  }));
 
   private readonly handleCloseBound: (event: Event) => void;
   private readonly handleReturnBound: (event: Event) => void;
@@ -95,6 +113,7 @@ export class AllWorksOverlay {
     this.yearEl = document.getElementById('archive-year');
     this.titleEl = document.getElementById('archive-title');
     this.metaEl = document.getElementById('archive-meta');
+    this.noteEl = document.getElementById('archive-note');
     this.counterEl = document.getElementById('archive-counter');
 
     const close = document.getElementById('all-works-close');
@@ -111,6 +130,9 @@ export class AllWorksOverlay {
     this.zoomModalEl = document.getElementById('work-zoom-modal');
     const zImg = document.getElementById('zoom-image');
     this.zoomImgEl = zImg instanceof HTMLImageElement ? zImg : null;
+    const zCanvas = document.getElementById('zoom-living-canvas');
+    this.zoomCanvasEl = zCanvas instanceof HTMLCanvasElement ? zCanvas : null;
+    this.zoomCtx = this.zoomCanvasEl ? this.zoomCanvasEl.getContext('2d') : null;
     this.zoomYearEl = document.getElementById('zoom-year');
     this.zoomTitleEl = document.getElementById('zoom-title');
     this.zoomMetaEl = document.getElementById('zoom-meta');
@@ -266,6 +288,7 @@ export class AllWorksOverlay {
     this.zoomModalEl.hidden = false;
     window.requestAnimationFrame(() => {
       this.zoomModalEl?.classList.add('is-open');
+      this.startZoomLiving();
     });
     this.zoomCloseBtn?.focus();
   }
@@ -290,6 +313,7 @@ export class AllWorksOverlay {
     this.zoomModalEl.hidden = false;
     window.requestAnimationFrame(() => {
       this.zoomModalEl?.classList.add('is-open');
+      this.startZoomLiving();
     });
     this.zoomCloseBtn?.focus();
   }
@@ -298,6 +322,7 @@ export class AllWorksOverlay {
     if (!this.zoomModalEl || this.zoomModalEl.hidden) {
       return;
     }
+    this.stopZoomLiving();
     this.activeZoomEpochId = null;
     this.zoomModalEl.classList.remove('is-open');
     this.zoomModalEl.hidden = true;
@@ -309,6 +334,7 @@ export class AllWorksOverlay {
     }
     this.isDisposed = true;
     this.stopAnimation();
+    this.stopZoomLiving();
     this.closeBtn?.removeEventListener('click', this.handleCloseBound);
     this.returnBtn?.removeEventListener('click', this.handleReturnBound);
     this.prevBtn?.removeEventListener('click', this.handlePrevBound);
@@ -343,7 +369,7 @@ export class AllWorksOverlay {
 
     if (this.closeBtn) {
       this.closeBtn.textContent =
-        nextMode === 'scroll-end' ? 'Back to Gallery ↑' : 'Close [ESC]';
+        nextMode === 'scroll-end' ? 'Back to Gallery ↑' : 'Back to Gallery [ESC]';
     }
 
     this.stageEl.hidden = false;
@@ -401,6 +427,7 @@ export class AllWorksOverlay {
     }
     this.isDraggingTrack = true;
     this.dragStartX = event.clientX;
+    this.dragStartY = event.clientY;
     this.dragStartIndex = this.targetIndex;
     this.dragMoved = false;
   }
@@ -414,9 +441,16 @@ export class AllWorksOverlay {
   }
 
   private onWindowPointerMove(event: PointerEvent): void {
+    if (this.isZoomOpen) {
+      const vw = window.innerWidth || 1;
+      const vh = window.innerHeight || 1;
+      this.zoomPointerX = (event.clientX / vw) * 2 - 1;
+      this.zoomPointerY = (event.clientY / vh) * 2 - 1;
+    }
     if (this.isDraggingTrack) {
       const dx = event.clientX - this.dragStartX;
-      if (Math.abs(dx) > 6) {
+      const dy = event.clientY - this.dragStartY;
+      if (Math.hypot(dx, dy) >= 6) {
         this.dragMoved = true;
       }
       const maxIdx = this.works.length - 1;
@@ -495,6 +529,77 @@ export class AllWorksOverlay {
     }
   }
 
+  private startZoomLiving(): void {
+    this.stopZoomLiving();
+    this.zoomStartTime = performance.now();
+    const step = (now: number): void => {
+      if (!this.isZoomOpen || this.isDisposed) {
+        this.zoomRafId = null;
+        return;
+      }
+      const elapsed = (now - this.zoomStartTime) * 0.001;
+      this.zoomSmoothX += (this.zoomPointerX - this.zoomSmoothX) * 0.08;
+      this.zoomSmoothY += (this.zoomPointerY - this.zoomSmoothY) * 0.08;
+
+      if (this.zoomImgEl) {
+        const breathe = Math.sin(elapsed * 0.55) * 0.012;
+        const scale = 1.055 + breathe;
+        const tx = -this.zoomSmoothX * 10 + Math.sin(elapsed * 0.35) * 4;
+        const ty = -this.zoomSmoothY * 7 + Math.cos(elapsed * 0.28) * 3;
+        this.zoomImgEl.style.transform = `scale(${scale.toFixed(4)}) translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
+      }
+
+      if (this.zoomCanvasEl && this.zoomCtx) {
+        const rect = this.zoomCanvasEl.getBoundingClientRect();
+        const w = Math.max(Math.round(rect.width), 320);
+        const h = Math.max(Math.round(rect.height), 240);
+        if (this.zoomCanvasEl.width !== w || this.zoomCanvasEl.height !== h) {
+          this.zoomCanvasEl.width = w;
+          this.zoomCanvasEl.height = h;
+        }
+        const ctx = this.zoomCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        const rayX = w * (0.28 + Math.sin(elapsed * 0.22) * 0.14);
+        const grad = ctx.createLinearGradient(rayX - w * 0.22, 0, rayX + w * 0.34, h);
+        grad.addColorStop(0, 'rgba(255, 224, 168, 0.14)');
+        grad.addColorStop(0.55, 'rgba(230, 199, 146, 0.05)');
+        grad.addColorStop(1, 'rgba(230, 199, 146, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(rayX - w * 0.18, 0);
+        ctx.lineTo(rayX + w * 0.12, 0);
+        ctx.lineTo(rayX + w * 0.48, h);
+        ctx.lineTo(rayX + w * 0.06, h);
+        ctx.closePath();
+        ctx.fill();
+
+        for (const m of this.zoomMotes) {
+          const mx = ((m.x + Math.sin(elapsed * 0.4 + m.phase) * 0.03) % 1) * w;
+          const my = ((((m.y - elapsed * m.speed) % 1) + 1) % 1) * h;
+          const alpha = 0.28 + (Math.sin(elapsed * 1.4 + m.phase) * 0.5 + 0.5) * 0.38;
+          ctx.fillStyle = `rgba(255, 232, 188, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      this.zoomRafId = window.requestAnimationFrame(step);
+    };
+    this.zoomRafId = window.requestAnimationFrame(step);
+  }
+
+  private stopZoomLiving(): void {
+    if (this.zoomRafId !== null) {
+      window.cancelAnimationFrame(this.zoomRafId);
+      this.zoomRafId = null;
+    }
+    if (this.zoomImgEl) {
+      this.zoomImgEl.style.transform = '';
+    }
+  }
+
   private applyPerspectiveLayout(): void {
     const rounded = Math.round(this.currentIndex);
     if (rounded !== this.activeRoundedIndex) {
@@ -546,6 +651,7 @@ export class AllWorksOverlay {
     if (this.yearEl) this.yearEl.textContent = work.year;
     if (this.titleEl) this.titleEl.textContent = work.title;
     if (this.metaEl) this.metaEl.textContent = `${work.location} · ${work.era}`;
+    if (this.noteEl) this.noteEl.textContent = work.description;
     if (this.counterEl) {
       this.counterEl.textContent = `${work.number} of ${String(this.works.length).padStart(2, '0')}`;
     }

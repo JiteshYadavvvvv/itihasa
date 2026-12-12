@@ -1257,6 +1257,18 @@ html.lenis body {
   color: rgba(250, 246, 236, 0.56);
 }
 
+.archive-note {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  line-height: 1.32;
+  color: rgba(250, 246, 236, 0.72);
+  max-width: 38rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .archive-header-right {
   display: flex;
   align-items: center;
@@ -1631,6 +1643,8 @@ html.lenis body {
 }
 
 .work-zoom-mat {
+  position: relative;
+  overflow: hidden;
   padding: clamp(14px, 2.4vw, 24px);
   background: #12100e;
 }
@@ -1640,6 +1654,18 @@ html.lenis body {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.zoom-living-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.72;
 }
 
 .work-zoom-details {
