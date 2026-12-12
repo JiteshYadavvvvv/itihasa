@@ -27,15 +27,15 @@ function buildContinuousPositionPoints(): THREE.Vector3[] {
     new THREE.Vector3(0.04, 2.02, 10.2),
     new THREE.Vector3(0.04, 1.94, 7.4),
     new THREE.Vector3(0.0, 1.9, 2.6),
-    new THREE.Vector3(-0.04, 1.86, -9.0),
+    new THREE.Vector3(0.35, 1.9, -9.0),
 
-    new THREE.Vector3(0.22, 1.88, -21.0),
-    new THREE.Vector3(-0.22, 1.88, -32.0),
-    new THREE.Vector3(0.22, 1.88, -43.0),
-    new THREE.Vector3(-0.22, 1.88, -54.0),
-    new THREE.Vector3(0.22, 1.88, -65.0),
-    new THREE.Vector3(-0.22, 1.88, -76.0),
-    new THREE.Vector3(0.12, 1.88, -86.0),
+    new THREE.Vector3(-0.35, 1.9, -19.5),
+    new THREE.Vector3(0.35, 1.9, -30.5),
+    new THREE.Vector3(-0.35, 1.9, -41.0),
+    new THREE.Vector3(0.35, 1.9, -51.5),
+    new THREE.Vector3(-0.35, 1.9, -62.0),
+    new THREE.Vector3(0.35, 1.9, -72.5),
+    new THREE.Vector3(-0.3, 1.9, -83.5),
     new THREE.Vector3(0.0, 1.95, -94.0),
 
     new THREE.Vector3(-0.35, 2.35, -104.0),
@@ -44,8 +44,8 @@ function buildContinuousPositionPoints(): THREE.Vector3[] {
     new THREE.Vector3(2.45, 3.65, -141.0),
     new THREE.Vector3(0.65, 3.85, -148.0),
 
-    new THREE.Vector3(-0.35, 3.9, -156.0),
-    new THREE.Vector3(0.35, 3.92, -170.0),
+    new THREE.Vector3(0.45, 3.9, -155.0),
+    new THREE.Vector3(-0.45, 3.92, -169.0),
     new THREE.Vector3(0.0, 3.98, -184.0),
   ];
 }
@@ -56,25 +56,25 @@ function buildContinuousLookAtPoints(): THREE.Vector3[] {
     new THREE.Vector3(0, 2.1, 4.2),
     new THREE.Vector3(0, 1.88, 1.5),
     new THREE.Vector3(0, 1.72, -6.5),
-    new THREE.Vector3(0.0, 1.66, -21.0),
+    new THREE.Vector3(-2.35, 2.18, -13.5),
 
-    new THREE.Vector3(-0.35, 1.66, -32.0),
-    new THREE.Vector3(0.35, 1.66, -43.0),
-    new THREE.Vector3(-0.35, 1.66, -54.0),
-    new THREE.Vector3(0.35, 1.66, -65.0),
-    new THREE.Vector3(-0.35, 1.66, -76.0),
-    new THREE.Vector3(0.25, 1.66, -86.0),
-    new THREE.Vector3(0.0, 1.72, -96.0),
-    new THREE.Vector3(0.0, 1.75, -106.0),
+    new THREE.Vector3(2.35, 2.18, -23.8),
+    new THREE.Vector3(-2.35, 2.18, -34.2),
+    new THREE.Vector3(2.35, 2.18, -44.8),
+    new THREE.Vector3(-2.35, 2.18, -55.5),
+    new THREE.Vector3(2.35, 2.18, -66.0),
+    new THREE.Vector3(-2.35, 2.18, -76.5),
+    new THREE.Vector3(2.35, 2.18, -87.0),
+    new THREE.Vector3(0.0, 1.75, -102.0),
 
     new THREE.Vector3(-0.8, 1.65, -122.0),
     new THREE.Vector3(-1.2, 2.45, -135.5),
     new THREE.Vector3(1.5, 2.4, -136.0),
     new THREE.Vector3(0.85, 3.65, -152.0),
-    new THREE.Vector3(0.0, 3.88, -158.0),
+    new THREE.Vector3(-1.4, 3.88, -158.0),
 
-    new THREE.Vector3(-1.1, 3.95, -165.0),
-    new THREE.Vector3(1.1, 3.98, -178.0),
+    new THREE.Vector3(-2.45, 3.95, -161.5),
+    new THREE.Vector3(2.45, 3.98, -176.5),
     new THREE.Vector3(0.0, 4.15, -193.0),
   ];
 }
@@ -109,6 +109,7 @@ export class SplineCamera {
   private readonly upScratch = new THREE.Vector3(0, 1, 0);
 
   private inspectionTarget: InspectionTarget | null = null;
+  private lastInspectionTarget: InspectionTarget | null = null;
   private takeoverWeight = 0;
   private preloaderPull = 1;
   private isDisposed = false;
@@ -118,7 +119,7 @@ export class SplineCamera {
   constructor(options: SplineCameraOptions) {
     this.camera = options.camera;
     this.baseFov = options.camera.fov;
-    this.inspectFov = Math.max(28, this.baseFov - 6);
+    this.inspectFov = Math.max(28, this.baseFov - 7);
     this.progressDamping = options.progressDamping ?? 5.4;
     this.transformDamping = options.transformDamping ?? 7.0;
     this.takeoverDamping = options.takeoverDamping ?? 5.0;
@@ -194,11 +195,36 @@ export class SplineCamera {
       worldPosition.z + artifact.inspectLookOffset[2]
     );
 
-    this.inspectionTarget = {
+    const target: InspectionTarget = {
       artifactId: artifact.id,
       cameraPosition,
       lookAt,
     };
+    this.inspectionTarget = target;
+    this.lastInspectionTarget = target;
+  }
+
+  public inspectFrame(
+    workId: string,
+    frameWorldPos: THREE.Vector3,
+    frameForwardNormal: THREE.Vector3,
+    distance = 2.6
+  ): void {
+    const cameraPosition = frameWorldPos
+      .clone()
+      .addScaledVector(frameForwardNormal, distance);
+    cameraPosition.y = frameWorldPos.y + 0.04;
+
+    const lookAt = frameWorldPos.clone();
+    lookAt.y -= 0.04;
+
+    const target: InspectionTarget = {
+      artifactId: workId,
+      cameraPosition,
+      lookAt,
+    };
+    this.inspectionTarget = target;
+    this.lastInspectionTarget = target;
   }
 
   public exitInspection(): void {
@@ -249,21 +275,23 @@ export class SplineCamera {
       this.splinePosScratch.y += pullRemaining * 0.22;
     }
 
-    if (this.inspectionTarget) {
+    const activeTarget = this.inspectionTarget ?? (this.takeoverWeight > 0.01 ? this.lastInspectionTarget : null);
+    if (activeTarget) {
       const inspectScale = this.reducedMotion ? 0 : 1;
       const inspectParallaxX = this.pointerSmoothed.x * 0.14 * inspectScale;
       const inspectParallaxY = this.pointerSmoothed.y * 0.08 * inspectScale;
 
       this.desiredPosScratch
         .copy(this.splinePosScratch)
-        .lerp(this.inspectionTarget.cameraPosition, this.takeoverWeight);
+        .lerp(activeTarget.cameraPosition, this.takeoverWeight);
       this.desiredPosScratch.x += inspectParallaxX * this.takeoverWeight;
       this.desiredPosScratch.y += inspectParallaxY * this.takeoverWeight;
 
       this.desiredLookScratch
         .copy(this.splineLookScratch)
-        .lerp(this.inspectionTarget.lookAt, this.takeoverWeight);
+        .lerp(activeTarget.lookAt, this.takeoverWeight);
     } else {
+      this.lastInspectionTarget = null;
       this.desiredPosScratch.copy(this.splinePosScratch);
       this.desiredLookScratch.copy(this.splineLookScratch);
     }

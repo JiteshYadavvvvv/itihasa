@@ -129,11 +129,6 @@ export class Engine {
 
   private readonly envTexture: THREE.Texture;
   private readonly sceneTarget: THREE.WebGLRenderTarget;
-  private readonly reflectionTarget: THREE.WebGLRenderTarget;
-  private readonly reflectionCamera = new THREE.PerspectiveCamera();
-  private readonly reflectionMatrix = new THREE.Matrix4();
-  private readonly forwardScratch = new THREE.Vector3();
-  private readonly targetScratch = new THREE.Vector3();
   private readonly depthTexture: THREE.DepthTexture;
   private readonly fsQuad: FullScreenQuad;
   private readonly maxDpr: number;
@@ -141,9 +136,6 @@ export class Engine {
   private readonly frameCallbacks = new Set<FrameCallback>();
   private readonly onFpsUpdate: ((fps: number) => void) | undefined;
 
-  private waterObject: THREE.Object3D | null = null;
-  private waterHeight = 0.04;
-  private waterMaterial: THREE.ShaderMaterial | null = null;
   private preloaderFormT = 0;
   private isEnteredState = false;
   private currentSunOffset = new THREE.Vector3(8, 13, 6);
@@ -232,13 +224,6 @@ export class Engine {
       depthTexture: this.depthTexture,
     });
 
-    const reflW = Math.max(Math.floor(targetW * 0.5), 1);
-    const reflH = Math.max(Math.floor(targetH * 0.5), 1);
-    this.reflectionTarget = new THREE.WebGLRenderTarget(reflW, reflH, {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-    });
-
     this.dofMaterial = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.clone(DepthOfFieldShader.uniforms),
       vertexShader: DepthOfFieldShader.vertexShader,
@@ -252,7 +237,7 @@ export class Engine {
     const uVig = this.dofMaterial.uniforms['uVignetteStrength'];
     if (uNear) uNear.value = this.camera.near;
     if (uFar) uFar.value = this.camera.far;
-    if (uVig) uVig.value = 0.15;
+    if (uVig) uVig.value = 0.2;
     if (uTexel && uTexel.value instanceof THREE.Vector2) {
       uTexel.value.set(1 / targetW, 1 / targetH);
     }
@@ -281,27 +266,16 @@ export class Engine {
     };
   }
 
-  public registerWaterSurface(
-    waterObject: THREE.Object3D,
-    material: THREE.ShaderMaterial,
-    height = 0.04
-  ): void {
-    this.waterObject = waterObject;
-    this.waterMaterial = material;
-    this.waterHeight = height;
-
-    const uMap = material.uniforms['uReflectionMap'];
-    const uHas = material.uniforms['uHasReflection'];
-    if (uMap) uMap.value = this.reflectionTarget.texture;
-    if (uHas) uHas.value = 1.0;
-  }
-
   public setPreloaderForm(formT: number, entered: boolean): void {
     this.preloaderFormT = Math.min(Math.max(formT, 0), 1);
     this.isEnteredState = entered;
   }
 
-  public setAtmosphere(progress: number, focusDistance = 8.5): void {
+  public setAtmosphere(
+    progress: number,
+    focusDistance = 8.5,
+    inspectionBlend = 0
+  ): void {
     const clamped = Math.min(Math.max(progress, 0), 1);
 
     let a = ATMOSPHERE_STOPS[0]!;
@@ -347,8 +321,9 @@ export class Engine {
     }
 
     const uFocus = this.dofMaterial.uniforms['uFocusDist'];
+    const targetFocus = THREE.MathUtils.lerp(focusDistance, 2.55, inspectionBlend);
     if (uFocus && typeof uFocus.value === 'number') {
-      uFocus.value = THREE.MathUtils.lerp(uFocus.value, focusDistance, 0.08);
+      uFocus.value = THREE.MathUtils.lerp(uFocus.value, targetFocus, 0.12);
     }
 
     const uMaxBlur = this.dofMaterial.uniforms['uMaxBlur'];
@@ -368,17 +343,19 @@ export class Engine {
         uAperture.value = THREE.MathUtils.lerp(0.082, 0.042, e);
       }
     } else {
-      const targetBlur = THREE.MathUtils.lerp(a.blurVeil, b.blurVeil, smoothT);
+      const baseBlur = THREE.MathUtils.lerp(a.blurVeil, b.blurVeil, smoothT);
+      const targetBlur = THREE.MathUtils.lerp(baseBlur, 4.1, inspectionBlend);
+      const targetAperture = THREE.MathUtils.lerp(0.042, 0.092, inspectionBlend);
       this.renderer.toneMappingExposure = THREE.MathUtils.lerp(
         this.renderer.toneMappingExposure,
         1.07,
         0.08
       );
       if (uMaxBlur && typeof uMaxBlur.value === 'number') {
-        uMaxBlur.value = THREE.MathUtils.lerp(uMaxBlur.value, targetBlur, 0.08);
+        uMaxBlur.value = THREE.MathUtils.lerp(uMaxBlur.value, targetBlur, 0.12);
       }
       if (uAperture && typeof uAperture.value === 'number') {
-        uAperture.value = THREE.MathUtils.lerp(uAperture.value, 0.042, 0.08);
+        uAperture.value = THREE.MathUtils.lerp(uAperture.value, targetAperture, 0.12);
       }
     }
   }
@@ -424,10 +401,6 @@ export class Engine {
     const targetW = Math.max(Math.floor(this.width * this.currentDpr), 1);
     const targetH = Math.max(Math.floor(this.height * this.currentDpr), 1);
     this.sceneTarget.setSize(targetW, targetH);
-    this.reflectionTarget.setSize(
-      Math.max(Math.floor(targetW * 0.5), 1),
-      Math.max(Math.floor(targetH * 0.5), 1)
-    );
 
     const uTexel = this.dofMaterial.uniforms['uTexelSize'];
     if (uTexel && uTexel.value instanceof THREE.Vector2) {
@@ -447,7 +420,6 @@ export class Engine {
     this.dofMaterial.dispose();
     this.depthTexture.dispose();
     this.sceneTarget.dispose();
-    this.reflectionTarget.dispose();
     this.envTexture.dispose();
     this.renderer.dispose();
   }
@@ -467,45 +439,6 @@ export class Engine {
       this.fpsAccumulator = 0;
       this.onFpsUpdate?.(this.currentFps);
     }
-  }
-
-  private renderWaterReflection(): void {
-    if (!this.waterObject || !this.waterMaterial) {
-      return;
-    }
-
-    this.reflectionCamera.fov = this.camera.fov;
-    this.reflectionCamera.aspect = this.camera.aspect;
-    this.reflectionCamera.near = this.camera.near;
-    this.reflectionCamera.far = this.camera.far;
-    this.reflectionCamera.updateProjectionMatrix();
-
-    this.reflectionCamera.position.copy(this.camera.position);
-    this.reflectionCamera.position.y = 2 * this.waterHeight - this.camera.position.y;
-
-    this.camera.getWorldDirection(this.forwardScratch);
-    this.targetScratch
-      .copy(this.camera.position)
-      .addScaledVector(this.forwardScratch, 12);
-    this.targetScratch.y = 2 * this.waterHeight - this.targetScratch.y;
-
-    this.reflectionCamera.up.set(0, 1, 0);
-    this.reflectionCamera.lookAt(this.targetScratch);
-    this.reflectionCamera.updateMatrixWorld();
-
-    this.reflectionMatrix.multiplyMatrices(
-      this.reflectionCamera.projectionMatrix,
-      this.reflectionCamera.matrixWorldInverse
-    );
-    const uReflMat = this.waterMaterial.uniforms['uReflectionMatrix'];
-    if (uReflMat && uReflMat.value instanceof THREE.Matrix4) {
-      uReflMat.value.copy(this.reflectionMatrix);
-    }
-
-    this.waterObject.visible = false;
-    this.renderer.setRenderTarget(this.reflectionTarget);
-    this.renderer.render(this.scene, this.reflectionCamera);
-    this.waterObject.visible = true;
   }
 
   private tick(): void {
@@ -531,8 +464,6 @@ export class Engine {
     for (const callback of this.frameCallbacks) {
       callback(delta, elapsed);
     }
-
-    this.renderWaterReflection();
 
     this.renderer.setRenderTarget(this.sceneTarget);
     this.renderer.render(this.scene, this.camera);

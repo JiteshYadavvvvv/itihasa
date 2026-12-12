@@ -11,6 +11,7 @@ import {
 import { ARCHIVE_WORKS, EPOCHS, getEpochById, type EpochId } from './data';
 import {
   AllWorksOverlay,
+  ArtifactDrawer,
   CustomCursor,
   EditorialOverlay,
   OverviewFilm,
@@ -65,8 +66,10 @@ function bootstrap(): void {
 
   let watersOverlayVisible = false;
   let enterFilmTimer: number | null = null;
+  let activeInspectWorkId: string | null = null;
 
   const sacredWatersOverlay = new SacredWatersOverlay();
+  let artifactDrawer: ArtifactDrawer | null = null;
 
   const scrollToProgress = (targetProgress: number, immediate = false): void => {
     const clamped = Math.min(Math.max(targetProgress, 0), 1);
@@ -89,9 +92,30 @@ function bootstrap(): void {
     allWorksOverlay.open(firstMatch?.id);
   };
 
+  const exitFrameInspection = (): void => {
+    if (!activeInspectWorkId && !artifactDrawer?.isOpen && !splineCamera?.isInspecting) {
+      return;
+    }
+    activeInspectWorkId = null;
+    artifactDrawer?.close();
+    splineCamera?.exitInspection();
+    uiOverlay?.classList.remove('is-inspecting');
+    if (preloader?.entered && !allWorksOverlay.isModalOpen) {
+      scrollManager?.start();
+    }
+  };
+
+  artifactDrawer = new ArtifactDrawer({
+    onClose: exitFrameInspection,
+  });
+
   const handleEscape = (): void => {
     if (allWorksOverlay.isZoomOpen) {
       allWorksOverlay.closeZoom();
+      return;
+    }
+    if (activeInspectWorkId || artifactDrawer?.isOpen || splineCamera?.isInspecting) {
+      exitFrameInspection();
       return;
     }
     if (allWorksOverlay.isModalOpen) {
@@ -122,6 +146,7 @@ function bootstrap(): void {
     if (!preloader?.entered) {
       return;
     }
+    exitFrameInspection();
     overviewFilm.forceStopImmediate();
     allWorksOverlay.close();
     const epoch = getEpochById(epochId);
@@ -134,6 +159,7 @@ function bootstrap(): void {
     if (!preloader?.entered) {
       return;
     }
+    exitFrameInspection();
     allWorksOverlay.close();
     if (chapter === 'prologue') {
       scrollToProgress(0, true);
@@ -279,13 +305,6 @@ function bootstrap(): void {
       preloader.setMilestone(58);
 
       exhibitionHall = new ExhibitionHall(engine.scene, materials);
-
-      const waterSurface = chambers.getWaterSurface();
-      engine.registerWaterSurface(
-        waterSurface.object,
-        waterSurface.material,
-        waterSurface.height
-      );
       splineCamera = new SplineCamera({
         camera: engine.camera,
       });
@@ -363,7 +382,13 @@ function bootstrap(): void {
   }
 
   const ndc = new THREE.Vector2();
+  const frameWorldPosScratch = new THREE.Vector3();
+  const frameForwardScratch = new THREE.Vector3();
+  const frameQuatScratch = new THREE.Quaternion();
   let lastRippleTime = 0;
+  let pointerDownX = 0;
+  let pointerDownY = 0;
+  let pointerDownValid = false;
 
   const updatePointerNdc = (event: PointerEvent | MouseEvent): void => {
     const w = window.innerWidth || 1;
@@ -379,17 +404,22 @@ function bootstrap(): void {
     updatePointerNdc(event);
 
     const progress = scrollManager?.progress ?? 0;
-    if (chambers && progress >= 0.45 && progress <= 0.78) {
+    if (chambers && progress >= 0.12 && progress <= 0.78 && !splineCamera?.isInspecting) {
       const hitWater = chambers.raycastWater(ndc, engine.camera);
+      chambers.setWaterCursor(hitWater);
+      sacredWaters?.setWaterCursor(hitWater);
       if (hitWater) {
         const nowMs = performance.now();
-        if (nowMs - lastRippleTime > 85) {
+        if (nowMs - lastRippleTime > 75) {
           lastRippleTime = nowMs;
-          chambers.spawnRipple(hitWater.x, hitWater.z, 0.036);
+          chambers.spawnRipple(hitWater.x, hitWater.z, 0.04);
           sacredWatersOverlay.notifyRipple();
           audio?.triggerWaterRippleChime(hitWater);
         }
       }
+    } else {
+      chambers?.setWaterCursor(null);
+      sacredWaters?.setWaterCursor(null);
     }
 
     const workHit =
@@ -399,7 +429,30 @@ function bootstrap(): void {
     customCursor?.setContext(workHit ? 'INSPECT' : null);
   };
 
-  const handleCanvasClick = (event: MouseEvent): void => {
+  const handleCanvasPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) {
+      pointerDownValid = false;
+      return;
+    }
+    pointerDownX = event.clientX;
+    pointerDownY = event.clientY;
+    pointerDownValid = true;
+  };
+
+  const handleCanvasPointerUp = (event: PointerEvent): void => {
+    if (!pointerDownValid) {
+      return;
+    }
+    pointerDownValid = false;
+
+    const pointerDelta = Math.hypot(
+      event.clientX - pointerDownX,
+      event.clientY - pointerDownY
+    );
+    if (pointerDelta >= 6) {
+      return;
+    }
+
     if (!preloader?.entered || !engine || allWorksOverlay.isOpen || overviewFilm.active) {
       return;
     }
@@ -410,9 +463,28 @@ function bootstrap(): void {
       chambers?.raycastWork(ndc, engine.camera) ??
       null;
     if (workHit) {
+      workHit.frameGroup.getWorldPosition(frameWorldPosScratch);
+      workHit.frameGroup.getWorldQuaternion(frameQuatScratch);
+      frameForwardScratch.set(0, 0, 1).applyQuaternion(frameQuatScratch).normalize();
+
+      activeInspectWorkId = workHit.work.id;
+      splineCamera?.inspectFrame(
+        workHit.work.id,
+        frameWorldPosScratch,
+        frameForwardScratch,
+        2.6
+      );
+      artifactDrawer?.openWorkPlaque(workHit.work);
+      uiOverlay?.classList.add('is-inspecting');
+      scrollManager?.stop();
+
       const epochIdx = EPOCHS.findIndex((e) => e.id === workHit.work.epochId);
-      audio?.triggerArtifactBell(workHit.frameGroup.position, epochIdx >= 0 ? epochIdx : 0);
-      allWorksOverlay.openZoomArchiveWork(workHit.work);
+      audio?.triggerArtifactBell(frameWorldPosScratch, epochIdx >= 0 ? epochIdx : 0);
+      return;
+    }
+
+    if (activeInspectWorkId || splineCamera?.isInspecting) {
+      exitFrameInspection();
       return;
     }
 
@@ -429,7 +501,8 @@ function bootstrap(): void {
 
   window.addEventListener('pointermove', handlePointerMove, { passive: true });
   if (canvas instanceof HTMLCanvasElement) {
-    canvas.addEventListener('click', handleCanvasClick);
+    canvas.addEventListener('pointerdown', handleCanvasPointerDown, { passive: true });
+    canvas.addEventListener('pointerup', handleCanvasPointerUp, { passive: true });
   }
 
   if (engine) {
@@ -446,12 +519,22 @@ function bootstrap(): void {
       splineCamera?.update(delta);
       const velocity = scrollManager?.velocity ?? 0;
       const progress = scrollManager?.progress ?? 0;
+      const inspectionBlend = splineCamera?.inspectionBlend ?? 0;
       if (engine) {
-        engine.setAtmosphere(progress, 8.5);
+        engine.setAtmosphere(progress, 8.5, inspectionBlend);
         chambers?.setGateState(preloader?.entered ?? false, progress);
         chambers?.setEraAtmosphere(progress);
-        chambers?.update(delta, elapsed, velocity, engine.camera.position.z);
-        sacredWaters?.update(elapsed, velocity);
+        chambers?.update(
+          delta,
+          elapsed,
+          velocity,
+          engine.camera.position.z,
+          activeInspectWorkId,
+          ndc.x,
+          ndc.y
+        );
+        sacredWaters?.update(delta, elapsed, velocity);
+        exhibitionHall?.update(delta, elapsed, activeInspectWorkId, ndc.x, ndc.y);
         audio?.update(engine.camera, velocity, progress, {
           overviewActive: overviewFilm.active,
           overviewProgress: overviewFilm.progress,
@@ -486,7 +569,8 @@ function bootstrap(): void {
     () => {
       window.removeEventListener('pointermove', handlePointerMove);
       if (canvas instanceof HTMLCanvasElement) {
-        canvas.removeEventListener('click', handleCanvasClick);
+        canvas.removeEventListener('pointerdown', handleCanvasPointerDown);
+        canvas.removeEventListener('pointerup', handleCanvasPointerUp);
       }
       if (enterFilmTimer !== null) {
         window.clearTimeout(enterFilmTimer);
@@ -498,6 +582,7 @@ function bootstrap(): void {
       overviewFilm.dispose();
       preloader?.dispose();
       sacredWatersOverlay.dispose();
+      artifactDrawer?.dispose();
       timelineHud?.dispose();
       allWorksOverlay.dispose();
       editorialOverlay.dispose();

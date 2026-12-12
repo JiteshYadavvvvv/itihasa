@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { SHADERS } from '../shaders';
+import { createWaterShaderDefinition } from './Chambers';
 import type { ProceduralMaterials } from './ProceduralMaterials';
 
 function createBeveledBeamGeometry(
@@ -30,15 +32,20 @@ function createBeveledBeamGeometry(
 
 interface FloatingLotus {
   group: THREE.Group;
-  baseX: number;
+  anchorX: number;
   baseY: number;
-  baseZ: number;
+  anchorZ: number;
+  offsetX: number;
+  offsetZ: number;
+  vx: number;
+  vz: number;
   phase: number;
+  canDrift: boolean;
 }
 
 export class SacredWaters {
   public readonly root = new THREE.Group();
-  public readonly waterMesh: THREE.Mesh;
+  public readonly waterMesh: Reflector;
 
   private readonly materials: ProceduralMaterials;
   private readonly disposables: Array<{ dispose(): void }> = [];
@@ -47,6 +54,7 @@ export class SacredWaters {
   private readonly duskRayMaterials: THREE.ShaderMaterial[] = [];
   private readonly waterfallMaterial: THREE.ShaderMaterial;
   private readonly mistMaterial: THREE.ShaderMaterial;
+  private waterCursor: THREE.Vector3 | null = null;
 
   constructor(
     scene: THREE.Scene,
@@ -64,10 +72,44 @@ export class SacredWaters {
     this.buildWaterfallWeir();
 
     const pondGeo = this.track(new THREE.PlaneGeometry(22, 42, 88, 120));
-    this.waterMesh = new THREE.Mesh(pondGeo, sharedWaterMaterial);
-    this.waterMesh.rotation.x = -Math.PI / 2;
-    this.waterMesh.position.set(0, 0.04, -117);
-    this.waterMesh.name = 'stepwell-lotus-pond';
+    const texSize = maxDpr >= 1.5 ? 1024 : 768;
+    const reflector = new Reflector(pondGeo, {
+      color: 0x0a111f,
+      textureWidth: texSize,
+      textureHeight: texSize,
+      clipBias: 0.003,
+      multisample: 2,
+      shader: createWaterShaderDefinition(sharedRipples),
+    });
+    const origBeforeRender = reflector.onBeforeRender;
+    reflector.onBeforeRender = (renderer, scn, cam, geo, mat, grp) => {
+      if (cam.position.z > -76 || cam.position.z < -158) {
+        return;
+      }
+      origBeforeRender.call(reflector, renderer, scn, cam, geo, mat, grp);
+    };
+    reflector.rotation.x = -Math.PI / 2;
+    reflector.position.set(0, 0.04, -117);
+    reflector.name = 'stepwell-lotus-pond';
+    this.track(reflector);
+
+    const reflectorMat = reflector.material as THREE.ShaderMaterial;
+    reflectorMat.transparent = true;
+    const uniformKeys = [
+      'uTime',
+      'uRipples',
+      'uDeepColor',
+      'uCausticColor',
+      'uEdgeColor',
+      'uPlungePoint',
+    ] as const;
+    for (const key of uniformKeys) {
+      if (sharedWaterMaterial.uniforms[key]) {
+        reflectorMat.uniforms[key] = sharedWaterMaterial.uniforms[key]!;
+      }
+    }
+
+    this.waterMesh = reflector;
     sharedWaterGroup.add(this.waterMesh);
 
     this.waterfallMaterial = this.buildWaterfallCurtain();
@@ -80,7 +122,18 @@ export class SacredWaters {
     scene.add(this.root);
   }
 
-  public update(elapsed: number, scrollVelocity: number): void {
+  public setWaterCursor(point: THREE.Vector3 | null): void {
+    if (!point) {
+      this.waterCursor = null;
+      return;
+    }
+    if (!this.waterCursor) {
+      this.waterCursor = new THREE.Vector3();
+    }
+    this.waterCursor.copy(point);
+  }
+
+  public update(delta: number, elapsed: number, scrollVelocity: number): void {
     if (this.waterfallMaterial.uniforms['uTime']) {
       this.waterfallMaterial.uniforms['uTime'].value = elapsed;
     }
@@ -100,7 +153,35 @@ export class SacredWaters {
       }
     }
 
+    const dt = Math.min(Math.max(delta, 0.001), 0.05);
+    const drag = Math.exp(-3.2 * dt);
+
     for (const item of this.floatingItems) {
+      if (item.canDrift) {
+        const wx = item.anchorX + item.offsetX;
+        const wz = item.anchorZ + item.offsetZ;
+
+        if (this.waterCursor) {
+          const cdx = wx - this.waterCursor.x;
+          const cdz = wz - this.waterCursor.z;
+          const cDist = Math.hypot(cdx, cdz);
+          if (cDist < 4.0 && cDist > 0.02) {
+            const push = (1 - cDist / 4.0) * 4.5;
+            item.vx += (cdx / cDist) * push * dt;
+            item.vz += (cdz / cDist) * push * dt;
+          }
+        }
+
+        item.vx -= item.offsetX * 0.55 * dt;
+        item.vz -= item.offsetZ * 0.55 * dt;
+        item.vx *= drag;
+        item.vz *= drag;
+        item.offsetX += item.vx * dt;
+        item.offsetZ += item.vz * dt;
+      }
+
+      const curX = item.anchorX + item.offsetX;
+      const curZ = item.anchorZ + item.offsetZ;
       const bob = Math.sin(elapsed * 1.15 + item.phase) * 0.014;
       let rippleLift = 0;
       let tiltX = Math.sin(elapsed * 0.8 + item.phase) * 0.03;
@@ -110,8 +191,8 @@ export class SacredWaters {
         if (rp.w <= 0.001) continue;
         const age = elapsed - rp.z;
         if (age < 0 || age > 4.2) continue;
-        const dx = item.baseX - rp.x;
-        const dz = item.baseZ - rp.y;
+        const dx = curX - rp.x;
+        const dz = curZ - rp.y;
         const dist = Math.hypot(dx, dz);
         const radius = age * 3.1;
         const env = Math.exp(-Math.pow(dist - radius, 2) * 2.4) * Math.exp(-age * 0.85);
@@ -123,6 +204,8 @@ export class SacredWaters {
         }
       }
 
+      item.group.position.x = curX;
+      item.group.position.z = curZ;
       item.group.position.y = item.baseY + bob + rippleLift;
       item.group.rotation.x = tiltX;
       item.group.rotation.z = tiltZ;
@@ -524,11 +607,44 @@ export class SacredWaters {
       this.root.add(group);
       this.floatingItems.push({
         group,
-        baseX: x,
+        anchorX: x,
         baseY: 0.056,
-        baseZ: z,
+        anchorZ: z,
+        offsetX: 0,
+        offsetZ: 0,
+        vx: 0,
+        vz: 0,
         phase: idx * 1.15,
+        canDrift: !isDiya,
       });
+
+      if (!isDiya) {
+        const petalHolder = new THREE.Group();
+        const petal = new THREE.Mesh(
+          petalGeo,
+          idx % 2 === 0 ? petalOuterMat : petalInnerMat
+        );
+        petal.rotation.x = -Math.PI / 2;
+        petal.rotation.z = idx * 1.7;
+        petal.scale.setScalar(0.85);
+        petalHolder.add(petal);
+        const px = x + Math.sin(idx * 2.1) * 0.9;
+        const pz = z + Math.cos(idx * 1.8) * 0.9;
+        petalHolder.position.set(px, 0.05, pz);
+        this.root.add(petalHolder);
+        this.floatingItems.push({
+          group: petalHolder,
+          anchorX: px,
+          baseY: 0.05,
+          anchorZ: pz,
+          offsetX: 0,
+          offsetZ: 0,
+          vx: 0,
+          vz: 0,
+          phase: idx * 1.9 + 0.5,
+          canDrift: true,
+        });
+      }
     });
   }
 

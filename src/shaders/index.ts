@@ -6,6 +6,8 @@ import foliageFrag from './foliage.frag.glsl?raw';
 import foliageVert from './foliage.vert.glsl?raw';
 import khadiClothFrag from './khadiCloth.frag.glsl?raw';
 import khadiClothVert from './khadiCloth.vert.glsl?raw';
+import livingArtworkFrag from './livingArtwork.frag.glsl?raw';
+import livingArtworkVert from './livingArtwork.vert.glsl?raw';
 import mistParticlesFrag from './mistParticles.frag.glsl?raw';
 import mistParticlesVert from './mistParticles.vert.glsl?raw';
 import reliefChiselFrag from './reliefChisel.frag.glsl?raw';
@@ -36,6 +38,8 @@ export const SHADERS = {
   reliefChiselFrag,
   khadiClothVert,
   khadiClothFrag,
+  livingArtworkVert,
+  livingArtworkFrag,
   blueprintFrag,
   foliageVert,
   foliageFrag,

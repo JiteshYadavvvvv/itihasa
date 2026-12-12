@@ -1083,6 +1083,35 @@ html.lenis body {
   transform: translateX(0);
 }
 
+.artifact-panel.is-plaque {
+  top: auto;
+  right: auto;
+  bottom: clamp(1.5rem, 4vh, 2.75rem);
+  left: var(--gutter);
+  width: min(29rem, calc(100vw - 2 * var(--gutter)));
+  padding: 1.5rem 1.85rem;
+  border-left: 1px solid rgba(230, 199, 146, 0.28);
+  border-top: 1px solid rgba(230, 199, 146, 0.22);
+  border-right: 1px solid rgba(230, 199, 146, 0.14);
+  border-bottom: 1px solid rgba(230, 199, 146, 0.14);
+  background: rgba(7, 11, 20, 0.88);
+  transform: translateY(20px);
+  opacity: 0;
+  transition:
+    transform 420ms var(--ease-architectural),
+    opacity 360ms var(--ease-architectural);
+}
+
+.artifact-panel.is-plaque.is-open {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.artifact-panel.is-plaque .artifact-essay:empty,
+.artifact-panel.is-plaque .artifact-description {
+  display: none;
+}
+
 .artifact-epoch {
   font-family: var(--font-mono);
   font-size: 0.7rem;

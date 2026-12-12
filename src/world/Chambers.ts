@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARCHIVE_WORKS, type ArchiveWork } from '../data/archiveWorks';
 import { EPOCHS } from '../data/epochs';
 import { SHADERS } from '../shaders';
@@ -10,6 +11,27 @@ export interface GalleryWorkHandle {
   texture: ArtworkTexture;
   frameGroup: THREE.Group;
   hitMesh: THREE.Mesh;
+  livingMaterial: THREE.ShaderMaterial;
+}
+
+export function createWaterShaderDefinition(ripples: THREE.Vector4[]) {
+  return {
+    name: 'ItihasaReflectorWater',
+    uniforms: {
+      color: { value: new THREE.Color(0x0a111f) },
+      tDiffuse: { value: null },
+      textureMatrix: { value: new THREE.Matrix4() },
+      uTime: { value: 0 },
+      uRippleAmplitude: { value: 0.017 },
+      uRipples: { value: ripples },
+      uDeepColor: { value: new THREE.Color(0x050a14) },
+      uCausticColor: { value: new THREE.Color(0xe6be7a) },
+      uEdgeColor: { value: new THREE.Color(0x162236) },
+      uPlungePoint: { value: new THREE.Vector3(-1.4, -135.2, 1.0) },
+    },
+    vertexShader: SHADERS.waterVert,
+    fragmentShader: SHADERS.waterFrag,
+  };
 }
 
 interface EraWaterStop {
@@ -161,12 +183,21 @@ export class Chambers {
   private targetDoorAngle = 0;
   private readonly khadiMaterials: THREE.ShaderMaterial[] = [];
   private readonly eraPortals: Array<{ material: THREE.ShaderMaterial; zPosition: number }> = [];
-  private readonly diyas: Array<{
+  private readonly floatingItems: Array<{
     group: THREE.Group;
+    anchorX: number;
+    anchorZ: number;
+    offsetX: number;
+    offsetZ: number;
+    vx: number;
+    vz: number;
     baseY: number;
     phase: number;
+    canDrift: boolean;
   }> = [];
 
+  private waterReflector: Reflector | null = null;
+  private waterCursor: THREE.Vector3 | null = null;
   private rippleCursor = 0;
   private currentElapsed = 0;
 
@@ -179,30 +210,40 @@ export class Chambers {
     this.materials = materials;
     this.ripples = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -100, 0));
 
-    this.waterMaterial = this.track(
-      new THREE.ShaderMaterial({
-        vertexShader: SHADERS.waterVert,
-        fragmentShader: SHADERS.waterFrag,
-        uniforms: {
-          uTime: { value: 0 },
-          uRippleAmplitude: { value: 0.017 },
-          uReflectionMatrix: { value: new THREE.Matrix4() },
-          uReflectionMap: { value: null },
-          uHasReflection: { value: 0 },
-          uRipples: { value: this.ripples },
-          uDeepColor: { value: new THREE.Color(0x050a14) },
-          uCausticColor: { value: new THREE.Color(0xe6be7a) },
-          uEdgeColor: { value: new THREE.Color(0x162236) },
-          uPlungePoint: { value: new THREE.Vector3(-1.4, -135.2, 1.0) },
-        },
-        transparent: true,
-      })
-    );
+    const waterGeo = this.track(new THREE.PlaneGeometry(4.1, 109, 28, 176));
+    const shaderDef = createWaterShaderDefinition(this.ripples);
+    const texSize = maxDpr >= 1.5 ? 1024 : 768;
+    this.waterReflector = new Reflector(waterGeo, {
+      color: 0x0a111f,
+      textureWidth: texSize,
+      textureHeight: texSize,
+      clipBias: 0.003,
+      multisample: 2,
+      shader: shaderDef,
+    });
+    const origBeforeRender = this.waterReflector.onBeforeRender;
+    this.waterReflector.onBeforeRender = (renderer, scn, cam, geo, mat, grp) => {
+      if (cam.position.z < -114) {
+        return;
+      }
+      origBeforeRender.call(this.waterReflector, renderer, scn, cam, geo, mat, grp);
+    };
+    this.waterReflector.rotation.x = -Math.PI / 2;
+    this.waterReflector.position.set(0, 0.04, -42.5);
+    this.waterReflector.name = 'gallery-water-channel';
+    this.track(this.waterReflector);
+
+    const reflectorMat = this.waterReflector.material as THREE.ShaderMaterial;
+    reflectorMat.transparent = true;
+    reflectorMat.uniforms['uRipples'] = { value: this.ripples };
+    this.waterMaterial = reflectorMat;
+
+    this.waterGroup.add(this.waterReflector);
+    this.registerWaterInteractionMesh(this.waterReflector);
 
     this.buildSkyDome();
     this.buildHeroHaveliCourtyard();
     this.buildCorridorArchitecture();
-    this.buildWaterChannel();
     this.buildFloatingDiyas();
     this.buildSunbeams();
     this.buildDustMotes(maxDpr);
@@ -235,6 +276,17 @@ export class Chambers {
     this.raycaster.setFromCamera(ndc, camera);
     const hits = this.raycaster.intersectObjects(this.waterInteractMeshes, false);
     return hits[0]?.point ?? null;
+  }
+
+  public setWaterCursor(point: THREE.Vector3 | null): void {
+    if (!point) {
+      this.waterCursor = null;
+      return;
+    }
+    if (!this.waterCursor) {
+      this.waterCursor = new THREE.Vector3();
+    }
+    this.waterCursor.copy(point);
   }
 
   public spawnRipple(worldX: number, worldZ: number, strength = 0.048): void {
@@ -369,7 +421,10 @@ export class Chambers {
     delta: number,
     elapsed: number,
     scrollVelocity: number,
-    cameraZ = 0
+    cameraZ = 0,
+    activeWorkId: string | null = null,
+    pointerNdcX = 0,
+    pointerNdcY = 0
   ): void {
     this.currentElapsed = elapsed;
 
@@ -412,9 +467,80 @@ export class Chambers {
       }
     }
 
-    for (const diya of this.diyas) {
-      diya.group.position.y = diya.baseY + Math.sin(elapsed * 1.35 + diya.phase) * 0.011;
-      diya.group.rotation.y = Math.sin(elapsed * 0.45 + diya.phase) * 0.16;
+    const dt = Math.min(Math.max(delta, 0.001), 0.05);
+    const drag = Math.exp(-3.4 * dt);
+
+    for (const item of this.floatingItems) {
+      if (item.canDrift) {
+        const worldX = item.anchorX + item.offsetX;
+        const worldZ = item.anchorZ + item.offsetZ;
+
+        if (this.waterCursor) {
+          const dx = worldX - this.waterCursor.x;
+          const dz = worldZ - this.waterCursor.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 3.6 && dist > 0.02) {
+            const force = (1 - dist / 3.6) * 4.2;
+            item.vx += (dx / dist) * force * dt;
+            item.vz += (dz / dist) * force * dt;
+          }
+        }
+
+        item.vx -= item.offsetX * 0.68 * dt;
+        item.vz -= item.offsetZ * 0.68 * dt;
+        item.vx *= drag;
+        item.vz *= drag;
+
+        item.offsetX += item.vx * dt;
+        item.offsetZ += item.vz * dt;
+
+        const maxChanX = 1.75;
+        const totalX = item.anchorX + item.offsetX;
+        if (Math.abs(totalX) > maxChanX) {
+          item.offsetX = Math.sign(totalX) * maxChanX - item.anchorX;
+          item.vx *= -0.35;
+        }
+      }
+
+      let rippleLift = 0;
+      const curX = item.anchorX + item.offsetX;
+      const curZ = item.anchorZ + item.offsetZ;
+      for (const rp of this.ripples) {
+        if (rp.w <= 0.001) continue;
+        const age = elapsed - rp.z;
+        if (age < 0 || age > 4.0) continue;
+        const rDist = Math.hypot(curX - rp.x, curZ - rp.y);
+        const ring = age * 3.1;
+        const env = Math.exp(-Math.pow(rDist - ring, 2) * 2.4) * Math.exp(-age * 0.9);
+        rippleLift += Math.sin((rDist - ring) * 9.5) * env * rp.w * 0.85;
+      }
+
+      item.group.position.x = curX;
+      item.group.position.z = curZ;
+      item.group.position.y = item.baseY + Math.sin(elapsed * 1.35 + item.phase) * 0.011 + rippleLift;
+      item.group.rotation.y = Math.sin(elapsed * 0.45 + item.phase) * 0.16;
+    }
+
+    const inspectBlendRate = 1 - Math.exp(-5.0 * dt);
+    const parallaxRate = 1 - Math.exp(-7.5 * dt);
+    for (const handle of this.workHandles.values()) {
+      const mat = handle.livingMaterial;
+      if (mat.uniforms['uTime']) {
+        mat.uniforms['uTime'].value = elapsed;
+      }
+      if (mat.uniforms['uInspectWeight']) {
+        const targetWeight = handle.work.id === activeWorkId ? 1.0 : 0.0;
+        mat.uniforms['uInspectWeight'].value = THREE.MathUtils.lerp(
+          mat.uniforms['uInspectWeight'].value as number,
+          targetWeight,
+          inspectBlendRate
+        );
+      }
+      if (mat.uniforms['uParallax'] && mat.uniforms['uParallax'].value instanceof THREE.Vector2) {
+        const pVec = mat.uniforms['uParallax'].value;
+        pVec.x = THREE.MathUtils.lerp(pVec.x, pointerNdcX, parallaxRate);
+        pVec.y = THREE.MathUtils.lerp(pVec.y, pointerNdcY, parallaxRate);
+      }
     }
 
     this.doorOpenAngle = THREE.MathUtils.lerp(
@@ -449,7 +575,9 @@ export class Chambers {
     this.heroSunbeamEntries.length = 0;
     this.khadiMaterials.length = 0;
     this.eraPortals.length = 0;
-    this.diyas.length = 0;
+    this.floatingItems.length = 0;
+    this.waterReflector = null;
+    this.waterCursor = null;
     this.jharokhaShutters.length = 0;
     this.heroFoundationGroup.clear();
     this.heroUpperGroup.clear();
@@ -558,12 +686,6 @@ export class Chambers {
       terrace.castShadow = true;
       this.heroFoundationGroup.add(terrace);
     }
-
-    const courtyardChannelGeo = this.track(new THREE.PlaneGeometry(4.1, 8.6, 16, 32));
-    const courtyardWater = new THREE.Mesh(courtyardChannelGeo, this.waterMaterial);
-    courtyardWater.rotation.x = -Math.PI / 2;
-    courtyardWater.position.set(0, 0.04, 7.6);
-    this.waterGroup.add(courtyardWater);
 
     const haveliArchGeo = this.createCuspedArchGeometry(9.2, 7.2, 2.75, 2.55, 4.85, 0.72, 9);
     const haveliFacade = new THREE.Mesh(haveliArchGeo, sandstoneMat);
@@ -1132,18 +1254,6 @@ export class Chambers {
     }
   }
 
-  private buildWaterChannel(): void {
-    const channelLength = 100;
-    const waterGeo = this.track(new THREE.PlaneGeometry(4.1, channelLength, 28, 160));
-    const water = new THREE.Mesh(waterGeo, this.waterMaterial);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, 0.04, -46.5);
-    water.name = 'gallery-water-channel';
-
-    this.waterGroup.add(water);
-    this.registerWaterInteractionMesh(water);
-  }
-
   private buildFloatingDiyas(): void {
     const bowlMat = this.materials.createTerracottaMaterial();
     const brassMat = this.materials.createBrushedBrassMaterial(false);
@@ -1250,7 +1360,8 @@ export class Chambers {
       const zPos = 1.8 - i * 6.0;
       const side = i % 2 === 0 ? -1.46 : 1.46;
       const group = new THREE.Group();
-      group.position.set(side + Math.sin(i * 1.9) * 0.16, 0.046, zPos);
+      const ax = side + Math.sin(i * 1.9) * 0.16;
+      group.position.set(ax, 0.046, zPos);
 
       const bowl = new THREE.Mesh(bowlGeo, bowlMat);
       group.add(bowl);
@@ -1266,20 +1377,62 @@ export class Chambers {
       group.add(flame);
 
       this.root.add(group);
-      this.diyas.push({
+      this.floatingItems.push({
         group,
+        anchorX: ax,
+        anchorZ: zPos,
+        offsetX: 0,
+        offsetZ: 0,
+        vx: 0,
+        vz: 0,
         baseY: 0.046,
         phase: i * 1.15,
+        canDrift: false,
       });
 
-      if (i % 2 === 1) {
-        const lotus = buildCorridorLotus(0.92 + (i % 3) * 0.16);
-        lotus.position.set(-side * 0.84 + Math.cos(i * 1.4) * 0.25, 0.046, zPos - 2.6);
-        this.root.add(lotus);
-        this.diyas.push({
-          group: lotus,
-          baseY: 0.046,
-          phase: i * 1.45 + 0.7,
+      const lotusX = -side * 0.72 + Math.cos(i * 1.4) * 0.28;
+      const lotusZ = zPos - 2.6;
+      const lotus = buildCorridorLotus(0.95 + (i % 3) * 0.18);
+      lotus.position.set(lotusX, 0.046, lotusZ);
+      this.root.add(lotus);
+      this.floatingItems.push({
+        group: lotus,
+        anchorX: lotusX,
+        anchorZ: lotusZ,
+        offsetX: 0,
+        offsetZ: 0,
+        vx: 0,
+        vz: 0,
+        baseY: 0.046,
+        phase: i * 1.45 + 0.7,
+        canDrift: true,
+      });
+
+      for (let pIdx = 0; pIdx < 2; pIdx++) {
+        const petalGroup = new THREE.Group();
+        const petalMesh = new THREE.Mesh(
+          petalGeo,
+          pIdx % 2 === 0 ? outerPetalMat : innerPetalMat
+        );
+        petalMesh.rotation.x = -Math.PI / 2;
+        petalMesh.rotation.z = i * 1.3 + pIdx * 2.1;
+        petalMesh.scale.setScalar(0.82);
+        petalGroup.add(petalMesh);
+        const px = Math.sin(i * 2.4 + pIdx * 3.1) * 1.32;
+        const pz = zPos - 1.2 - pIdx * 2.5;
+        petalGroup.position.set(px, 0.044, pz);
+        this.root.add(petalGroup);
+        this.floatingItems.push({
+          group: petalGroup,
+          anchorX: px,
+          anchorZ: pz,
+          offsetX: 0,
+          offsetZ: 0,
+          vx: 0,
+          vz: 0,
+          baseY: 0.044,
+          phase: i * 0.9 + pIdx * 1.7,
+          canDrift: true,
         });
       }
     }
@@ -1578,12 +1731,15 @@ export class Chambers {
       frameGroup.add(matBoard);
 
       const artMat = this.track(
-        new THREE.MeshStandardMaterial({
-          map: artTex.texture,
-          roughness: 0.48,
-          metalness: 0.04,
-          emissive: new THREE.Color(0x281e12),
-          emissiveIntensity: 0.16,
+        new THREE.ShaderMaterial({
+          vertexShader: SHADERS.livingArtworkVert,
+          fragmentShader: SHADERS.livingArtworkFrag,
+          uniforms: {
+            uMap: { value: artTex.texture },
+            uTime: { value: 0 },
+            uInspectWeight: { value: 0 },
+            uParallax: { value: new THREE.Vector2(0, 0) },
+          },
         })
       );
       const artMesh = new THREE.Mesh(artPlaneGeo, artMat);
@@ -1633,6 +1789,7 @@ export class Chambers {
         texture: artTex,
         frameGroup,
         hitMesh,
+        livingMaterial: artMat,
       });
     });
   }

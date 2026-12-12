@@ -1,3 +1,4 @@
+import type { ArchiveWork } from '../data/archiveWorks';
 import type { ArtifactSpec, EpochSpec } from '../data/epochs';
 
 export interface ArtifactDrawerOptions {
@@ -45,10 +46,51 @@ export class ArtifactDrawer {
     return this.panel ? !this.panel.hidden : false;
   }
 
+  public openWorkPlaque(work: ArchiveWork): void {
+    if (!this.panel) {
+      return;
+    }
+
+    if (document.activeElement instanceof HTMLElement) {
+      this.lastFocusedElement = document.activeElement;
+    }
+
+    this.panel.classList.add('is-plaque');
+    if (this.epochBadgeEl) {
+      this.epochBadgeEl.textContent = `${work.number} · ${work.year}`;
+    }
+    if (this.periodEl) {
+      this.periodEl.textContent = work.location;
+    }
+    if (this.nameEl) {
+      this.nameEl.textContent = work.title;
+    }
+    if (this.materialEl) {
+      this.materialEl.textContent = work.era;
+    }
+    if (this.inscriptionEl) {
+      this.inscriptionEl.textContent = work.medium;
+    }
+    if (this.descriptionEl) {
+      this.descriptionEl.textContent = work.description;
+    }
+    if (this.essayEl) {
+      this.essayEl.textContent = '';
+    }
+
+    this.panel.hidden = false;
+    window.requestAnimationFrame(() => {
+      this.panel?.classList.add('is-open');
+    });
+    this.exitBtn?.focus();
+  }
+
   public open(artifact: ArtifactSpec, epoch?: EpochSpec): void {
     if (!this.panel) {
       return;
     }
+
+    this.panel.classList.remove('is-plaque');
 
     if (document.activeElement instanceof HTMLElement) {
       this.lastFocusedElement = document.activeElement;
@@ -89,7 +131,7 @@ export class ArtifactDrawer {
     if (!this.panel || this.panel.hidden) {
       return;
     }
-    this.panel.classList.remove('is-open');
+    this.panel.classList.remove('is-open', 'is-plaque');
     this.panel.hidden = true;
     this.lastFocusedElement?.focus();
     this.lastFocusedElement = null;

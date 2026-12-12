@@ -173,8 +173,8 @@ export class ProceduralMaterials {
     });
 
     this.midnightPlasterMaps = this.buildVenetianPlasterMaps(size, {
-      baseRgb: [10, 16, 29],
-      accentRgb: [18, 29, 51],
+      baseRgb: [10, 17, 31],
+      accentRgb: [16, 27, 48],
       roughMin: 0.56,
       roughMax: 0.78,
       normalStrength: 0.72,

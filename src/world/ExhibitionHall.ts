@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARCHIVE_WORKS, type ArchiveWork } from '../data/archiveWorks';
+import { SHADERS } from '../shaders';
 import { ArtworkTexture } from './ArtworkTexture';
 import type { ProceduralMaterials } from './ProceduralMaterials';
 
@@ -65,6 +66,7 @@ export interface ExhibitionWorkHandle {
   texture: ArtworkTexture;
   frameGroup: THREE.Group;
   hitMesh: THREE.Mesh;
+  livingMaterial: THREE.ShaderMaterial;
 }
 
 export class ExhibitionHall {
@@ -106,6 +108,38 @@ export class ExhibitionHall {
       return null;
     }
     return this.workHandles.get(workId) ?? null;
+  }
+
+  public update(
+    delta: number,
+    elapsed: number,
+    activeWorkId: string | null = null,
+    pointerNdcX = 0,
+    pointerNdcY = 0
+  ): void {
+    const dt = Math.min(Math.max(delta, 0.001), 0.05);
+    const inspectRate = 1 - Math.exp(-5.0 * dt);
+    const parallaxRate = 1 - Math.exp(-7.5 * dt);
+
+    for (const handle of this.workHandles.values()) {
+      const mat = handle.livingMaterial;
+      if (mat.uniforms['uTime']) {
+        mat.uniforms['uTime'].value = elapsed;
+      }
+      if (mat.uniforms['uInspectWeight']) {
+        const target = handle.work.id === activeWorkId ? 1.0 : 0.0;
+        mat.uniforms['uInspectWeight'].value = THREE.MathUtils.lerp(
+          mat.uniforms['uInspectWeight'].value as number,
+          target,
+          inspectRate
+        );
+      }
+      if (mat.uniforms['uParallax'] && mat.uniforms['uParallax'].value instanceof THREE.Vector2) {
+        const pVec = mat.uniforms['uParallax'].value;
+        pVec.x = THREE.MathUtils.lerp(pVec.x, pointerNdcX, parallaxRate);
+        pVec.y = THREE.MathUtils.lerp(pVec.y, pointerNdcY, parallaxRate);
+      }
+    }
   }
 
   public dispose(): void {
@@ -331,10 +365,15 @@ export class ExhibitionHall {
       frameGroup.add(matBoard);
 
       const artMat = this.track(
-        new THREE.MeshStandardMaterial({
-          map: artTex.texture,
-          roughness: 0.62,
-          metalness: 0.03,
+        new THREE.ShaderMaterial({
+          vertexShader: SHADERS.livingArtworkVert,
+          fragmentShader: SHADERS.livingArtworkFrag,
+          uniforms: {
+            uMap: { value: artTex.texture },
+            uTime: { value: 0 },
+            uInspectWeight: { value: 0 },
+            uParallax: { value: new THREE.Vector2(0, 0) },
+          },
         })
       );
       const artMesh = new THREE.Mesh(artPlaneGeo, artMat);
@@ -366,6 +405,7 @@ export class ExhibitionHall {
         texture: artTex,
         frameGroup,
         hitMesh,
+        livingMaterial: artMat,
       });
     });
   }

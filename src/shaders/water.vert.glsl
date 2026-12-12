@@ -1,17 +1,17 @@
+uniform mat4 textureMatrix;
 uniform float uTime;
 uniform float uRippleAmplitude;
-uniform mat4 uReflectionMatrix;
 uniform vec4 uRipples[8];
 
-varying vec2 vUv;
+varying vec4 vUv;
+varying vec2 vTexCoord;
 varying vec3 vWorldPosition;
 varying float vWaveHeight;
 varying float vInteractiveGlow;
 varying vec3 vSurfaceNormal;
-varying vec4 vReflectionClip;
 
 void main() {
-  vUv = uv;
+  vTexCoord = uv;
   vec3 pos = position;
   vec4 baseWorld = modelMatrix * vec4(pos, 1.0);
 
@@ -62,7 +62,7 @@ void main() {
 
   vec4 worldPos = modelMatrix * vec4(pos, 1.0);
   vWorldPosition = worldPos.xyz;
-  vReflectionClip = uReflectionMatrix * worldPos;
+  vUv = textureMatrix * vec4(pos, 1.0);
 
   gl_Position = projectionMatrix * viewMatrix * worldPos;
 }
